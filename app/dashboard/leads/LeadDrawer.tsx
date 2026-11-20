@@ -869,9 +869,9 @@ export default function LeadDrawer({
   return (
     <>
       <div className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs" onClick={onClose} />
-      <div className="fixed inset-0 z-50 flex">
+      <div className="fixed inset-0 z-50 flex justify-end overflow-hidden pointer-events-none">
         {/* Left Chat Link Panel */}
-        <div className="flex-1 flex flex-col bg-zinc-50/80 border-r border-zinc-200">
+        <div className="hidden 2xl:flex flex-1 min-w-0 flex-col bg-zinc-50/80 border-r border-zinc-200 pointer-events-auto">
           <div className="flex-none px-4 py-3.5 flex items-center gap-3 border-b border-zinc-200 bg-white">
             <div className={`flex h-8 w-8 flex-none items-center justify-center rounded-xl bg-gradient-to-br ${getGradient(lead.name)} text-xs font-bold text-white shadow-2xs`}>
               {initials(lead.name)}
@@ -951,7 +951,7 @@ export default function LeadDrawer({
         </div>
 
         {/* Right Drawer */}
-        <div className="flex w-full max-w-lg flex-col bg-white shadow-2xl">
+        <div className="flex w-full max-w-lg min-w-0 shrink-0 flex-col bg-white shadow-2xl pointer-events-auto">
           {/* Header */}
           <div className="bg-white border-b border-zinc-200 flex-none">
             <div className="flex items-center gap-3 px-5 py-3.5">
@@ -1059,10 +1059,10 @@ export default function LeadDrawer({
                       {customerFormAnswers.map((ans, idx) => (
                         <div
                           key={idx}
-                          className="flex items-start justify-between gap-3 py-1 first:pt-0 last:pb-0"
+                          className="flex items-start justify-between gap-2.5 py-1 first:pt-0 last:pb-0 min-w-0"
                         >
-                          <span className="font-semibold text-zinc-600 text-[11.5px]">{ans.q}:</span>
-                          <span className="font-extrabold text-zinc-900 text-right text-[11.5px] max-w-[65%] break-words">
+                          <span className="font-semibold text-zinc-600 text-[11.5px] max-w-[50%] shrink-0 break-words">{ans.q}:</span>
+                          <span className="font-extrabold text-zinc-900 text-right text-[11.5px] max-w-[50%] break-words">
                             {ans.a || "—"}
                           </span>
                         </div>

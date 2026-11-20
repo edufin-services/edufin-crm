@@ -313,10 +313,10 @@ export default function ViewNoteModal({
                 {answers.map((ans, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between gap-3 py-1 first:pt-0 last:pb-0"
+                    className="flex items-start justify-between gap-2.5 py-1 first:pt-0 last:pb-0 min-w-0"
                   >
-                    <span className="font-semibold text-zinc-600 text-[11.5px]">{ans.q}:</span>
-                    <span className="font-extrabold text-zinc-900 text-right text-[11.5px]">{ans.a || "—"}</span>
+                    <span className="font-semibold text-zinc-600 text-[11.5px] max-w-[50%] shrink-0 break-words">{ans.q}:</span>
+                    <span className="font-extrabold text-zinc-900 text-right text-[11.5px] max-w-[50%] break-words">{ans.a || "—"}</span>
                   </div>
                 ))}
               </div>
