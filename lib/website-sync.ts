@@ -71,9 +71,9 @@ export async function syncLeadToWebsiteProcess(lead: any): Promise<void> {
     const upsertDoc = (
       stepIndex: number,
       docName: string,
-      docObj: { name?: string; url?: string; uploadedAt?: string } | null | undefined
+      docObj: { name?: string; url?: string; uploadedAt?: string; source?: string } | null | undefined
     ) => {
-      if (!docObj?.url) return;
+      if (!docObj?.url || docObj.source === "website") return;
 
       const idx = updatedDocs.findIndex(
         (d: any) =>

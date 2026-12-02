@@ -46,7 +46,18 @@ export const ResetTokenModel = models.ResetToken ?? model("ResetToken", ResetTok
 // ── Lead / Forex Order ────────────────────────────────────────────────────
 
 const LeadDocumentSchema = new Schema(
-  { name: { type: String, required: true }, url: { type: String, required: true }, uploadedAt: { type: String, required: true } },
+  {
+    name: { type: String, required: true },
+    url: { type: String, required: true },
+    uploadedAt: { type: String, required: true },
+    label: { type: String, default: "" },
+    source: { type: String, enum: ["website", "crm"], default: "crm" },
+    docKey: { type: String, default: "" },
+    stepIndex: { type: Number },
+    docName: { type: String, default: "" },
+    status: { type: String, enum: ["submitted", "approved", "rejected"], default: "submitted" },
+    rejectionReason: { type: String, default: "" },
+  },
   { _id: false }
 );
 

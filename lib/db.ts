@@ -59,6 +59,13 @@ export type LeadDocument = {
   name: string;
   url: string;
   uploadedAt: string;
+  label?: string;
+  source?: "website" | "crm";
+  docKey?: string;
+  stepIndex?: number;
+  docName?: string;
+  status?: "submitted" | "approved" | "rejected";
+  rejectionReason?: string;
 };
 
 export type Lead = {

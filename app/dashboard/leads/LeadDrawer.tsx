@@ -9,7 +9,18 @@ import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import SetReminderModal from "./SetReminderModal";
 import { extractFormAndUserNotes, formatQuestionKey, formatAnswerVal } from "./ViewNoteModal";
 
-export type LeadDocument = { name: string; url: string; uploadedAt: string };
+export type LeadDocument = {
+  name: string;
+  url: string;
+  uploadedAt: string;
+  label?: string;
+  source?: "website" | "crm";
+  docKey?: string;
+  stepIndex?: number;
+  docName?: string;
+  status?: "submitted" | "approved" | "rejected";
+  rejectionReason?: string;
+};
 
 export type DrawerLead = {
   id: string;
@@ -255,45 +266,184 @@ const inputCls = "w-full text-xs font-semibold text-zinc-900 bg-zinc-50/70 borde
 const selectCls = "w-full text-xs font-semibold text-zinc-900 bg-zinc-50/70 border border-zinc-200/80 rounded-xl px-3 py-1.5 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none cursor-pointer transition-all";
 const numInputCls = "w-full text-xs font-semibold text-zinc-900 bg-zinc-50/70 border border-zinc-200/80 rounded-xl px-3 py-1.5 focus:bg-white focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none transition-all";
 
+// ── Website doc verification pill & Accept / Reject controls ────────────────
+
+function isWebsiteUploadedDoc(doc: LeadDocument | null | undefined): boolean {
+  if (!doc) return false;
+  return (
+    doc.source === "website" ||
+    Boolean(doc.docKey) ||
+    (doc.stepIndex !== undefined && doc.stepIndex !== null)
+  );
+}
+
+function getDocItemKey(doc: LeadDocument): string {
+  return doc.docKey || (doc.stepIndex !== undefined && doc.docName ? `${doc.stepIndex}:${doc.docName}` : doc.url);
+}
+
+function DocVerificationBlock({
+  doc,
+  reviewingKey,
+  onReview,
+}: {
+  doc: LeadDocument;
+  reviewingKey: string | null;
+  onReview: (doc: LeadDocument, status: "approved" | "rejected", reason?: string) => Promise<void>;
+}) {
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const itemKey = getDocItemKey(doc);
+  const busy = reviewingKey === itemKey;
+  const st = doc.status || "submitted";
+
+  return (
+    <div className="mt-1 space-y-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {st === "approved" ? (
+          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+            ✓ Accepted
+          </span>
+        ) : st === "rejected" ? (
+          <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800">
+            ✕ Rejected
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+            Pending Review
+          </span>
+        )}
+
+        {st !== "approved" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setRejecting(false);
+              onReview(doc, "approved");
+            }}
+            className="inline-flex items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 hover:bg-emerald-600 hover:text-white px-2 py-0.5 text-[10.5px] font-bold text-emerald-700 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {busy ? "…" : "✓ Accept"}
+          </button>
+        )}
+
+        {st !== "rejected" && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setRejecting((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-rose-50 hover:bg-rose-600 hover:text-white px-2 py-0.5 text-[10.5px] font-bold text-rose-700 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            ✕ Reject
+          </button>
+        )}
+      </div>
+
+      {st === "rejected" && doc.rejectionReason && (
+        <p className="text-[10.5px] font-medium text-rose-700 bg-rose-50/80 border border-rose-200/80 rounded-lg px-2 py-1">
+          Reason: {doc.rejectionReason}
+        </p>
+      )}
+
+      {rejecting && (
+        <div className="flex items-center gap-1.5 pt-0.5">
+          <input
+            type="text"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason for rejection (optional)"
+            className="flex-1 min-w-0 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[11px] text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-rose-400"
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              await onReview(doc, "rejected", reason);
+              setRejecting(false);
+              setReason("");
+            }}
+            className="rounded-lg bg-rose-600 hover:bg-rose-700 px-2.5 py-1 text-[10.5px] font-bold text-white transition-colors shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            {busy ? "Saving…" : "Confirm"}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setRejecting(false);
+              setReason("");
+            }}
+            className="rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[10.5px] font-semibold text-zinc-600 hover:bg-zinc-50 shrink-0 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Single-doc upload row ────────────────────────────────────────────────────
 
 function SingleDocRow({
-  label, doc, uploading, inputRef, onUpload, onDelete, required,
+  label, doc, uploading, inputRef, onUpload, onDelete, required, reviewingKey, onReview,
 }: {
   label: string; doc: LeadDocument | null | undefined; uploading: boolean;
   inputRef: React.RefObject<HTMLInputElement | null>; onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onDelete: () => void; required?: boolean;
+  reviewingKey?: string | null;
+  onReview?: (doc: LeadDocument, status: "approved" | "rejected", reason?: string) => Promise<void>;
 }) {
+  const showWebsiteControls = isWebsiteUploadedDoc(doc) && onReview;
+
   return (
-    <div className="flex items-center gap-3 min-h-[44px] border-b border-zinc-100/90 px-5 py-2 hover:bg-zinc-50/50 transition-colors">
-      <div className="w-36 shrink-0 flex items-center gap-1.5">
-        <span className="text-xs font-semibold text-zinc-500">{label}</span>
-        {required && <span className="text-[9px] font-bold uppercase tracking-wide text-amber-700 bg-amber-100 rounded-full px-1.5 py-0.5">req</span>}
-      </div>
-      <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
-        {doc ? (
-          <div className="flex items-center justify-between gap-2 w-full">
-            <a
-              href={doc.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-xl transition-colors truncate max-w-[200px]"
-              title={doc.name}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 13h4M10 17h4"/></svg>
-              View file <span className="font-normal opacity-75 text-[11px] truncate">({doc.name})</span>
-            </a>
-            <button type="button" onClick={onDelete} className="shrink-0 text-zinc-300 hover:text-red-500 p-1" title="Delete file">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M6 18L18 6" strokeLinecap="round"/></svg>
+    <div className="border-b border-zinc-100/90 px-5 py-2 hover:bg-zinc-50/50 transition-colors">
+      <div className="flex items-center gap-3 min-h-[38px]">
+        <div className="w-36 shrink-0 flex items-center gap-1.5">
+          <span className="text-xs font-semibold text-zinc-500">{label}</span>
+          {required && <span className="text-[9px] font-bold uppercase tracking-wide text-amber-700 bg-amber-100 rounded-full px-1.5 py-0.5">req</span>}
+        </div>
+        <div className="flex-1 min-w-0 flex items-center justify-between gap-2">
+          {doc ? (
+            <div className="w-full space-y-1">
+              {doc.label && doc.label !== doc.name && (
+                <p className="text-[11px] font-extrabold text-zinc-800">{doc.label}</p>
+              )}
+              <div className="flex items-center justify-between gap-2 w-full">
+                <a
+                  href={doc.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl border transition-colors truncate max-w-[200px] ${
+                    doc.status === "rejected"
+                      ? "text-rose-700 bg-rose-50 border-rose-200 hover:text-rose-800"
+                      : "text-emerald-700 hover:text-emerald-800 bg-emerald-50 border-emerald-200/80"
+                  }`}
+                  title={doc.name}
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 13h4M10 17h4"/></svg>
+                  View file <span className="font-normal opacity-75 text-[11px] truncate">({doc.name})</span>
+                </a>
+                <button type="button" onClick={onDelete} className="shrink-0 text-zinc-300 hover:text-red-500 p-1" title="Delete file">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M6 18L18 6" strokeLinecap="round"/></svg>
+                </button>
+              </div>
+              {showWebsiteControls && doc && (
+                <DocVerificationBlock
+                  doc={doc}
+                  reviewingKey={reviewingKey ?? null}
+                  onReview={onReview}
+                />
+              )}
+            </div>
+          ) : (
+            <button type="button" onClick={() => inputRef.current?.click()} disabled={uploading}
+              className="text-xs text-zinc-700 hover:text-zinc-900 font-bold disabled:opacity-50 border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-1 rounded-xl transition-colors shadow-2xs">
+              {uploading ? "Uploading..." : "Upload"}
             </button>
-          </div>
-        ) : (
-          <button type="button" onClick={() => inputRef.current?.click()} disabled={uploading}
-            className="text-xs text-zinc-700 hover:text-zinc-900 font-bold disabled:opacity-50 border border-zinc-200 bg-white hover:bg-zinc-50 px-3 py-1 rounded-xl transition-colors shadow-2xs">
-            {uploading ? "Uploading..." : "Upload"}
-          </button>
-        )}
-        <input ref={inputRef} type="file" className="hidden" onChange={onUpload} />
+          )}
+          <input ref={inputRef} type="file" className="hidden" onChange={onUpload} />
+        </div>
       </div>
     </div>
   );
@@ -302,11 +452,13 @@ function SingleDocRow({
 // ── Array-doc upload row ──────────────────────────────────────────────────────
 
 function ArrayDocRow({
-  label, docs, uploading, inputRef, onUpload, onDelete, required,
+  label, docs, uploading, inputRef, onUpload, onDelete, required, reviewingKey, onReview,
 }: {
   label: string; docs: LeadDocument[]; uploading: boolean;
   inputRef: React.RefObject<HTMLInputElement | null>; onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onDelete: (url: string) => void; required?: boolean;
+  reviewingKey?: string | null;
+  onReview?: (doc: LeadDocument, status: "approved" | "rejected", reason?: string) => Promise<void>;
 }) {
   return (
     <div className="border-b border-zinc-100/90 px-5 py-2 hover:bg-zinc-50/50 transition-colors">
@@ -324,24 +476,54 @@ function ArrayDocRow({
         </div>
       </div>
       {docs.length > 0 && (
-        <div className="ml-36 pl-3 space-y-1.5 pt-1.5">
-          {docs.map((doc) => (
-            <div key={doc.url} className="flex items-center justify-between gap-2">
-              <a
-                href={doc.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-xl transition-colors truncate max-w-[200px]"
-                title={doc.name}
+        <div className="ml-36 pl-3 space-y-2.5 pt-2">
+          {docs.map((doc, idx) => {
+            const showWebsiteControls = isWebsiteUploadedDoc(doc) && onReview;
+            return (
+              <div
+                key={`${doc.docKey || doc.url}-${idx}`}
+                className={`rounded-xl border p-2 ${
+                  doc.status === "rejected"
+                    ? "border-rose-200 bg-rose-50/40"
+                    : doc.status === "approved"
+                    ? "border-emerald-200/80 bg-emerald-50/30"
+                    : "border-zinc-200/70 bg-white"
+                }`}
               >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 13h4M10 17h4"/></svg>
-                View file <span className="font-normal opacity-75 text-[11px] truncate">({doc.name})</span>
-              </a>
-              <button type="button" onClick={() => onDelete(doc.url)} className="shrink-0 text-zinc-300 hover:text-red-500 p-0.5" title="Delete file">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M6 18L18 6" strokeLinecap="round"/></svg>
-              </button>
-            </div>
-          ))}
+                {doc.label && (
+                  <p className="text-[11px] font-extrabold text-zinc-800 mb-1">
+                    {doc.label}
+                  </p>
+                )}
+                <div className="flex items-center justify-between gap-2">
+                  <a
+                    href={doc.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl border transition-colors truncate max-w-[200px] ${
+                      doc.status === "rejected"
+                        ? "text-rose-700 bg-rose-50 border-rose-200 hover:text-rose-800"
+                        : "text-emerald-700 hover:text-emerald-800 bg-emerald-50 border-emerald-200/80"
+                    }`}
+                    title={doc.name}
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="shrink-0"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M10 13h4M10 17h4"/></svg>
+                    View file <span className="font-normal opacity-75 text-[11px] truncate">({doc.name})</span>
+                  </a>
+                  <button type="button" onClick={() => onDelete(doc.url)} className="shrink-0 text-zinc-300 hover:text-red-500 p-0.5" title="Delete file">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M6 18L18 6" strokeLinecap="round"/></svg>
+                  </button>
+                </div>
+                {showWebsiteControls && (
+                  <DocVerificationBlock
+                    doc={doc}
+                    reviewingKey={reviewingKey ?? null}
+                    onReview={onReview}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -350,12 +532,13 @@ function ArrayDocRow({
 
 // ── Section header ─────────────────────────────────────────────────────────────
 
-function SectionHeader({ label, icon }: { label: string; icon?: React.ReactNode }) {
+function SectionHeader({ label, icon, action }: { label: string; icon?: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="px-5 pt-5 pb-2 flex items-center gap-2">
       {icon}
       <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">{label}</p>
       <div className="flex-1 h-px bg-zinc-100" />
+      {action}
     </div>
   );
 }
@@ -696,6 +879,44 @@ export default function LeadDrawer({
   const [uploadingInvitationLetter, setUploadingInvitationLetter] = useState(false);
   const [uploadingThirdPaymentInvoice, setUploadingThirdPaymentInvoice] = useState(false);
   const [uploadingVisaDoc, setUploadingVisaDoc] = useState(false);
+  const [reviewingDocKey, setReviewingDocKey] = useState<string | null>(null);
+  const [acceptingAllDocs, setAcceptingAllDocs] = useState(false);
+
+  // Hydrate labels & live review statuses from edufin.processes for website leads
+  useEffect(() => {
+    if (!isWebsiteLead(lead)) return;
+    let cancelled = false;
+    fetch(`/api/leads/${lead.id}/doc-status`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data || cancelled) return;
+        if (Array.isArray(data.documents)) {
+          setDocuments(data.documents);
+          onDocumentsChange(data.documents);
+        }
+        if (data.registrationDoc !== undefined) {
+          setRegistrationDoc(data.registrationDoc);
+          onRegistrationDocChange(data.registrationDoc);
+        }
+        if (Array.isArray(data.invoices)) {
+          setInvoices(data.invoices);
+          onInvoicesChange(data.invoices);
+        }
+        if (Array.isArray(data.otcInvoices)) {
+          setOtcInvoices(data.otcInvoices);
+          onOtcInvoicesChange(data.otcInvoices);
+        }
+        if (Array.isArray(data.thirdPaymentInvoices)) {
+          setThirdPaymentInvoices(data.thirdPaymentInvoices);
+          onThirdPaymentInvoicesChange(data.thirdPaymentInvoices);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lead.id]);
 
   // Form state
   const [error, setError] = useState("");
@@ -874,6 +1095,109 @@ export default function LeadDrawer({
   };
   const handleDeleteVisaDoc = (url: string) => deleteArray(`/api/leads/${lead.id}/visa-documents`, url, visaDocuments, setVisaDocuments, onVisaDocumentsChange);
 
+  async function handleReviewWebsiteDoc(
+    field: "documents" | "registrationDoc" | "invoices" | "otcInvoices" | "thirdPaymentInvoices" | "visaDocuments",
+    doc: LeadDocument,
+    status: "approved" | "rejected",
+    rejectionReason?: string
+  ) {
+    const key = getDocItemKey(doc);
+    setReviewingDocKey(key);
+    setError("");
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/doc-status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          field,
+          docKey: doc.docKey,
+          stepIndex: doc.stepIndex,
+          docName: doc.docName,
+          url: doc.url,
+          status,
+          rejectionReason: rejectionReason || "",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Failed to update document status.");
+        scrollContentToTop();
+        return;
+      }
+      if (field === "registrationDoc" && data.registrationDoc !== undefined) {
+        setRegistrationDoc(data.registrationDoc);
+        onRegistrationDocChange(data.registrationDoc);
+      } else if (field === "documents" && Array.isArray(data.documents)) {
+        setDocuments(data.documents);
+        onDocumentsChange(data.documents);
+      } else if (field === "invoices" && Array.isArray(data.invoices)) {
+        setInvoices(data.invoices);
+        onInvoicesChange(data.invoices);
+      } else if (field === "otcInvoices" && Array.isArray(data.otcInvoices)) {
+        setOtcInvoices(data.otcInvoices);
+        onOtcInvoicesChange(data.otcInvoices);
+      } else if (field === "thirdPaymentInvoices" && Array.isArray(data.thirdPaymentInvoices)) {
+        setThirdPaymentInvoices(data.thirdPaymentInvoices);
+        onThirdPaymentInvoicesChange(data.thirdPaymentInvoices);
+      } else if (field === "visaDocuments" && Array.isArray(data.visaDocuments)) {
+        setVisaDocuments(data.visaDocuments);
+        onVisaDocumentsChange(data.visaDocuments);
+      }
+    } catch {
+      setError("Failed to update document status.");
+      scrollContentToTop();
+    } finally {
+      setReviewingDocKey(null);
+    }
+  }
+
+  async function handleAcceptAllWebsiteDocs() {
+    setAcceptingAllDocs(true);
+    setError("");
+    try {
+      const res = await fetch(`/api/leads/${lead.id}/doc-status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "acceptAll" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Failed to accept all documents.");
+        scrollContentToTop();
+        return;
+      }
+      if (data.registrationDoc !== undefined) {
+        setRegistrationDoc(data.registrationDoc);
+        onRegistrationDocChange(data.registrationDoc);
+      }
+      if (Array.isArray(data.documents)) {
+        setDocuments(data.documents);
+        onDocumentsChange(data.documents);
+      }
+      if (Array.isArray(data.invoices)) {
+        setInvoices(data.invoices);
+        onInvoicesChange(data.invoices);
+      }
+      if (Array.isArray(data.otcInvoices)) {
+        setOtcInvoices(data.otcInvoices);
+        onOtcInvoicesChange(data.otcInvoices);
+      }
+      if (Array.isArray(data.thirdPaymentInvoices)) {
+        setThirdPaymentInvoices(data.thirdPaymentInvoices);
+        onThirdPaymentInvoicesChange(data.thirdPaymentInvoices);
+      }
+      if (Array.isArray(data.visaDocuments)) {
+        setVisaDocuments(data.visaDocuments);
+        onVisaDocumentsChange(data.visaDocuments);
+      }
+    } catch {
+      setError("Failed to accept all documents.");
+      scrollContentToTop();
+    } finally {
+      setAcceptingAllDocs(false);
+    }
+  }
+
   function scrollContentToTop() {
     contentScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1003,6 +1327,18 @@ export default function LeadDrawer({
   const totalDocs = documents.length + (proposalDoc ? 1 : 0) + (registrationDoc ? 1 : 0) +
     (admissionLetter ? 1 : 0) + invoices.length + otcInvoices.length +
     (invitationLetter ? 1 : 0) + thirdPaymentInvoices.length + visaDocuments.length;
+
+  const hasUnacceptedWebsiteDocs = useMemo(() => {
+    const all: Array<LeadDocument | null | undefined> = [
+      registrationDoc,
+      ...documents,
+      ...invoices,
+      ...otcInvoices,
+      ...thirdPaymentInvoices,
+      ...visaDocuments,
+    ];
+    return all.some((d) => isWebsiteUploadedDoc(d) && d?.status !== "approved");
+  }, [registrationDoc, documents, invoices, otcInvoices, thirdPaymentInvoices, visaDocuments]);
 
   return (
     <>
@@ -1741,16 +2077,28 @@ export default function LeadDrawer({
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
                   </svg>
                 }
+                action={
+                  isWebsiteLead(lead) && hasUnacceptedWebsiteDocs ? (
+                    <button
+                      type="button"
+                      onClick={handleAcceptAllWebsiteDocs}
+                      disabled={acceptingAllDocs}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[10.5px] font-bold text-white shadow-2xs transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {acceptingAllDocs ? "Accepting..." : "✓ Accept All"}
+                    </button>
+                  ) : undefined
+                }
               />
               <SingleDocRow label="Upload Proposal Documents" doc={proposalDoc} uploading={uploadingProposal} inputRef={proposalDocRef} onUpload={handleUploadProposal} onDelete={handleDeleteProposal} />
-              <SingleDocRow label="Upload Registration Invoice" doc={registrationDoc} uploading={uploadingRegistration} inputRef={registrationDocRef} onUpload={handleUploadRegistration} onDelete={handleDeleteRegistration} />
+              <SingleDocRow label="Upload Registration Invoice" doc={registrationDoc} uploading={uploadingRegistration} inputRef={registrationDocRef} onUpload={handleUploadRegistration} onDelete={handleDeleteRegistration} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("registrationDoc", doc, st, reason)} />
               <SingleDocRow label="Admission Letter/Offer Letter Upload" doc={admissionLetter} uploading={uploadingLetter} inputRef={letterInputRef} onUpload={handleUploadLetter} onDelete={handleDeleteLetter} />
-              <ArrayDocRow label="2nd Payment invoice Upload" docs={invoices} uploading={uploadingInvoice} inputRef={invoiceInputRef} onUpload={handleUploadInvoice} onDelete={handleDeleteInvoice} />
-              <ArrayDocRow label="OTC Payment Invoice Upload" docs={otcInvoices} uploading={uploadingOtcInvoice} inputRef={otcInvoiceInputRef} onUpload={handleUploadOtcInvoice} onDelete={handleDeleteOtcInvoice} />
+              <ArrayDocRow label="2nd Payment invoice Upload" docs={invoices} uploading={uploadingInvoice} inputRef={invoiceInputRef} onUpload={handleUploadInvoice} onDelete={handleDeleteInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("invoices", doc, st, reason)} />
+              <ArrayDocRow label="OTC Payment Invoice Upload" docs={otcInvoices} uploading={uploadingOtcInvoice} inputRef={otcInvoiceInputRef} onUpload={handleUploadOtcInvoice} onDelete={handleDeleteOtcInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("otcInvoices", doc, st, reason)} />
               <SingleDocRow label="Invitation letter upload" doc={invitationLetter} uploading={uploadingInvitationLetter} inputRef={invitationLetterInputRef} onUpload={handleUploadInvitationLetter} onDelete={handleDeleteInvitationLetter} />
-              <ArrayDocRow label="3rd Payment invoice upload" docs={thirdPaymentInvoices} uploading={uploadingThirdPaymentInvoice} inputRef={thirdPaymentInvoiceInputRef} onUpload={handleUploadThirdPaymentInvoice} onDelete={handleDeleteThirdPaymentInvoice} />
-              <ArrayDocRow label="Visa upload" docs={visaDocuments} uploading={uploadingVisaDoc} inputRef={visaDocInputRef} onUpload={handleUploadVisaDoc} onDelete={handleDeleteVisaDoc} />
-              <ArrayDocRow label="General Documents" docs={documents} uploading={uploadingDoc} inputRef={docInputRef} onUpload={handleUploadDoc} onDelete={handleDeleteDoc} />
+              <ArrayDocRow label="3rd Payment invoice upload" docs={thirdPaymentInvoices} uploading={uploadingThirdPaymentInvoice} inputRef={thirdPaymentInvoiceInputRef} onUpload={handleUploadThirdPaymentInvoice} onDelete={handleDeleteThirdPaymentInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("thirdPaymentInvoices", doc, st, reason)} />
+              <ArrayDocRow label="Visa upload" docs={visaDocuments} uploading={uploadingVisaDoc} inputRef={visaDocInputRef} onUpload={handleUploadVisaDoc} onDelete={handleDeleteVisaDoc} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("visaDocuments", doc, st, reason)} />
+              <ArrayDocRow label="General Documents" docs={documents} uploading={uploadingDoc} inputRef={docInputRef} onUpload={handleUploadDoc} onDelete={handleDeleteDoc} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("documents", doc, st, reason)} />
             </div>
           )}
 
@@ -1816,15 +2164,27 @@ export default function LeadDrawer({
             <div className="pb-4">
               <SectionHeader label="General Documents" />
               <div className="px-5 pt-1">
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between gap-2 mb-3">
                   <p className="text-xs text-zinc-400">{documents.length} of 10 files uploaded</p>
-                  {documents.length < 10 && (
-                    <button type="button" onClick={() => docInputRef.current?.click()} disabled={uploadingDoc}
-                      className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14M5 12h14" strokeLinecap="round"/></svg>
-                      {uploadingDoc ? "Uploading..." : "Upload file"}
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {isWebsiteLead(lead) && documents.some((d) => isWebsiteUploadedDoc(d) && d.status !== "approved") && (
+                      <button
+                        type="button"
+                        onClick={handleAcceptAllWebsiteDocs}
+                        disabled={acceptingAllDocs}
+                        className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        {acceptingAllDocs ? "Accepting..." : "✓ Accept All"}
+                      </button>
+                    )}
+                    {documents.length < 10 && (
+                      <button type="button" onClick={() => docInputRef.current?.click()} disabled={uploadingDoc}
+                        className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50">
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14M5 12h14" strokeLinecap="round"/></svg>
+                        {uploadingDoc ? "Uploading..." : "Upload file"}
+                      </button>
+                    )}
+                  </div>
                   <input ref={docInputRef} type="file" className="hidden" onChange={handleUploadDoc} />
                 </div>
                 {documents.length === 0 ? (
@@ -1835,14 +2195,28 @@ export default function LeadDrawer({
                   </div>
                 ) : (
                   <ul className="space-y-2">
-                    {documents.map((doc) => (
-                      <li key={doc.url} className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-zinc-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                        <a href={doc.url} target="_blank" rel="noreferrer" className="flex-1 truncate text-sm text-brand-600 hover:underline">{doc.name}</a>
-                        <span className="shrink-0 text-[10px] text-zinc-400">{formatRelativeTime(doc.uploadedAt)}</span>
-                        <button type="button" onClick={() => handleDeleteDoc(doc.url)} className="shrink-0 text-zinc-300 hover:text-red-500">
-                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M6 18L18 6" strokeLinecap="round"/></svg>
-                        </button>
+                    {documents.map((doc, idx) => (
+                      <li key={`${doc.docKey || doc.url}-${idx}`} className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 space-y-1.5">
+                        <div className="flex items-center gap-3">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0 text-zinc-400"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                          <div className="flex-1 min-w-0">
+                            {doc.label && (
+                              <p className="text-[11px] font-extrabold text-zinc-800 truncate">{doc.label}</p>
+                            )}
+                            <a href={doc.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-brand-600 hover:underline">{doc.name}</a>
+                          </div>
+                          <span className="shrink-0 text-[10px] text-zinc-400">{formatRelativeTime(doc.uploadedAt)}</span>
+                          <button type="button" onClick={() => handleDeleteDoc(doc.url)} className="shrink-0 text-zinc-300 hover:text-red-500">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 6l12 12M6 18L18 6" strokeLinecap="round"/></svg>
+                          </button>
+                        </div>
+                        {isWebsiteUploadedDoc(doc) && (
+                          <DocVerificationBlock
+                            doc={doc}
+                            reviewingKey={reviewingDocKey}
+                            onReview={(d, st, reason) => handleReviewWebsiteDoc("documents", d, st, reason)}
+                          />
+                        )}
                       </li>
                     ))}
                   </ul>
