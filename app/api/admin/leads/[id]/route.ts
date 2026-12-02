@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ALL_VALID_STAGES, STAGES, normalizeStage } from "@/lib/constants";
+import { ALL_VALID_STAGES, DEFAULT_REGISTRATION_SALE, STAGES, normalizeStage } from "@/lib/constants";
 import { deleteLeadAdmin, permanentlyDeleteLeadAdmin, getLeadByIdAdmin, getUserById, updateLeadAdmin } from "@/lib/db";
 import { EMAIL_STAGES, sendStageEmail } from "@/lib/email";
 import { getSession } from "@/lib/session";
+import { syncLeadToWebsiteProcess } from "@/lib/website-sync";
 
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/leads/[id]">) {
   const session = await getSession();
@@ -93,6 +94,15 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
   if (feedback !== undefined) updates.feedback = typeof feedback === "string" ? feedback : "";
   if (clientVisitStatus !== undefined) updates.clientVisitStatus = typeof clientVisitStatus === "string" ? clientVisitStatus : "Live";
 
+  if (
+    updates.stage === "Registration" &&
+    normalizeStage(existing.stage) !== "Registration" &&
+    (updates.value === undefined || updates.value <= 0) &&
+    (!existing.value || existing.value <= 0)
+  ) {
+    updates.value = DEFAULT_REGISTRATION_SALE;
+  }
+
   const lead = await updateLeadAdmin(id, updates);
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
 
@@ -102,6 +112,11 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
       console.error("[email] Admin stage email failed:", err)
     );
   }
+
+  // Sync lead changes to student's website process page
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing admin lead update to website:", err)
+  );
 
   return NextResponse.json({ lead });
 }

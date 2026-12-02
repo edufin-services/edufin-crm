@@ -1,9 +1,9 @@
-import { mkdir, unlink, writeFile } from "fs/promises";
-import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import { LeadModel } from "@/lib/models";
 import { getSession } from "@/lib/session";
+import { uploadLeadFile, deleteLeadFile } from "@/lib/storage";
+import { syncLeadToWebsiteProcess } from "@/lib/website-sync";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -32,15 +32,18 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const safeName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const dir = path.join(process.cwd(), "public", "uploads", "leads", id);
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, safeName), buffer);
+  const doc = await uploadLeadFile({
+    file,
+    folder: `leads/${id}`,
+    prefix: "doc",
+  });
 
-  const doc = { name: file.name, url: `/uploads/leads/${id}/${safeName}`, uploadedAt: new Date().toISOString() };
   lead.documents = [...docs, doc];
   await lead.save();
+
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing generic document:", err)
+  );
 
   return NextResponse.json({ document: doc });
 }
@@ -60,11 +63,11 @@ export async function DELETE(request: NextRequest, ctx: Ctx) {
   lead.documents = (lead.documents ?? []).filter((d: { url: string }) => d.url !== url);
   await lead.save();
 
-  // Best-effort delete file from disk
-  try {
-    const filePath = path.join(process.cwd(), "public", url.replace(/^\//, ""));
-    await unlink(filePath);
-  } catch { /* ignore */ }
+  await deleteLeadFile(url);
+
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing generic document deletion:", err)
+  );
 
   return NextResponse.json({ success: true });
 }

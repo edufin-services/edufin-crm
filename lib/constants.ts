@@ -212,6 +212,123 @@ export const CHANNELS = [
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
+export const DEFAULT_REGISTRATION_SALE = 10000;
+
+export function isPaymentSaleStage(toStage: Stage | string): boolean {
+  const norm = normalizeStage(toStage);
+  return norm === "2nd Payment" || norm === "OTC" || norm === "3rd Payment";
+}
+
+export function stageRequiresSaleInput(toStage: Stage | string): boolean {
+  const norm = normalizeStage(toStage);
+  return isPaymentSaleStage(norm) || norm === "Visa Process";
+}
+
+export type StageTransitionStep =
+  | {
+      kind: "doc";
+      docType: "Admission Letter" | "Invitation";
+      stage: "Admission Letter" | "Invitation";
+    }
+  | {
+      kind: "sale";
+      stage: "2nd Payment" | "OTC" | "3rd Payment" | "Visa Process";
+    };
+
+export function getStageTransitionSteps(
+  lead: {
+    channel?: string;
+    platform?: string;
+    admissionLetter?: { url?: string } | null;
+    invitationLetter?: { url?: string } | null;
+    secondPayment?: number;
+    otcAmount?: number;
+    thirdPaymentAmount?: number;
+  } | null | undefined,
+  fromStage: Stage | string,
+  toStage: Stage | string
+): StageTransitionStep[] {
+  const normFrom = normalizeStage(fromStage);
+  const normTo = normalizeStage(toStage);
+  const fromIdx = PIPELINE_STAGES.indexOf(normFrom as any);
+  const toIdx = PIPELINE_STAGES.indexOf(normTo as any);
+  const isWeb = isWebsiteLead(lead);
+  const steps: StageTransitionStep[] = [];
+
+  if (fromIdx >= 0 && toIdx > fromIdx) {
+    const traversed = PIPELINE_STAGES.slice(fromIdx + 1, toIdx + 1);
+    for (const stg of traversed) {
+      if (stg === "Admission Letter" && isWeb && !lead?.admissionLetter?.url) {
+        steps.push({ kind: "doc", docType: "Admission Letter", stage: "Admission Letter" });
+      } else if (stg === "Invitation" && isWeb && !lead?.invitationLetter?.url) {
+        steps.push({ kind: "doc", docType: "Invitation", stage: "Invitation" });
+      } else if (stg === "2nd Payment" || stg === "OTC" || stg === "3rd Payment") {
+        const isTarget = stg === normTo;
+        const alreadyPaid =
+          stg === "2nd Payment"
+            ? Boolean(lead?.secondPayment && lead.secondPayment > 0)
+            : stg === "OTC"
+            ? Boolean(lead?.otcAmount && lead.otcAmount > 0)
+            : Boolean(lead?.thirdPaymentAmount && lead.thirdPaymentAmount > 0);
+        if (isTarget || (isWeb && !alreadyPaid)) {
+          steps.push({ kind: "sale", stage: stg });
+        }
+      } else if (stg === "Visa Process" && stg === normTo) {
+        steps.push({ kind: "sale", stage: "Visa Process" });
+      }
+    }
+    return steps;
+  }
+
+  // Direct / non-forward target check (e.g. restoring from Trash or jumping back)
+  if (normTo === "Admission Letter" && isWeb && !lead?.admissionLetter?.url) {
+    steps.push({ kind: "doc", docType: "Admission Letter", stage: "Admission Letter" });
+  } else if (normTo === "Invitation" && isWeb && !lead?.invitationLetter?.url) {
+    steps.push({ kind: "doc", docType: "Invitation", stage: "Invitation" });
+  } else if (
+    normTo === "2nd Payment" ||
+    normTo === "OTC" ||
+    normTo === "3rd Payment" ||
+    normTo === "Visa Process"
+  ) {
+    steps.push({ kind: "sale", stage: normTo });
+  }
+
+  return steps;
+}
+
+export function isWebsiteLead(lead?: { channel?: string; platform?: string } | null): boolean {
+  if (!lead) return false;
+  const ch = (lead.channel || "").toLowerCase().trim();
+  const plat = (lead.platform || "").toLowerCase().trim();
+  return (
+    ch === "website" ||
+    ch === "website process" ||
+    plat.includes("edufinservices") ||
+    plat === "website"
+  );
+}
+
+export function getRequiredStageUpload(
+  lead: {
+    channel?: string;
+    platform?: string;
+    admissionLetter?: { url?: string } | null;
+    invitationLetter?: { url?: string } | null;
+  } | null | undefined,
+  toStage: Stage | string
+): "Admission Letter" | "Invitation" | null {
+  if (!lead || !isWebsiteLead(lead)) return null;
+  const normTo = normalizeStage(toStage);
+  if (normTo === "Admission Letter" && !lead.admissionLetter?.url) {
+    return "Admission Letter";
+  }
+  if (normTo === "Invitation" && !lead.invitationLetter?.url) {
+    return "Invitation";
+  }
+  return null;
+}
+
 export const CLIENT_VISIT_STAGES = ["Live", "Disc in progress", "Converted", "Not interested"] as const;
 export type ClientVisitStage = (typeof CLIENT_VISIT_STAGES)[number];
 export const CLIENT_VISIT_STATUSES = CLIENT_VISIT_STAGES;

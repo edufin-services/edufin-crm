@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ALL_VALID_STAGES, STAGES, normalizeStage } from "@/lib/constants";
-import { deleteLead, deleteLeadAdmin, getLeadById, getUserById, permanentlyDeleteLead, permanentlyDeleteLeadAdmin, updateLead, updateLeadAdmin } from "@/lib/db";
+import { ALL_VALID_STAGES, DEFAULT_REGISTRATION_SALE, STAGES, normalizeStage } from "@/lib/constants";
+import { deleteLead, deleteLeadAdmin, getLeadById, getLeadByIdAdmin, getUserById, permanentlyDeleteLead, permanentlyDeleteLeadAdmin, updateLead, updateLeadAdmin } from "@/lib/db";
 import { EMAIL_STAGES, sendStageEmail } from "@/lib/email";
 import { getSession } from "@/lib/session";
+import { syncLeadToWebsiteProcess } from "@/lib/website-sync";
 
 export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/[id]">) {
   const session = await getSession();
@@ -102,8 +103,22 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
   if (stage !== undefined) {
     if (!ALL_VALID_STAGES.includes(stage as any)) return NextResponse.json({ error: "Invalid stage." }, { status: 400 });
 
+    const existing = session.isAdmin
+      ? await getLeadByIdAdmin(id)
+      : await getLeadById(id, session.userId!);
+    if (!existing) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+
     const normStage = normalizeStage(stage);
     updates.stage = normStage;
+    if (
+      normStage === "Registration" &&
+      normalizeStage(existing.stage) !== "Registration" &&
+      (updates.value === undefined || updates.value <= 0) &&
+      (!existing.value || existing.value <= 0)
+    ) {
+      updates.value = DEFAULT_REGISTRATION_SALE;
+    }
+
     const lead = session.isAdmin
       ? await updateLeadAdmin(id, updates)
       : await updateLead(id, session.userId!, updates);
@@ -116,6 +131,11 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
       );
     }
 
+    // Sync to student's process page on main website
+    await syncLeadToWebsiteProcess(lead).catch((err) =>
+      console.error("[website-sync] Error syncing lead stage to website:", err)
+    );
+
     return NextResponse.json({ lead });
   }
 
@@ -123,6 +143,12 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
     ? await updateLeadAdmin(id, updates)
     : await updateLead(id, session.userId!, updates);
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
+
+  // Sync to student's process page on main website
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing lead updates to website:", err)
+  );
+
   return NextResponse.json({ lead });
 }
 

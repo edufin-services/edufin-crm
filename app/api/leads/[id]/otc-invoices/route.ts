@@ -1,9 +1,9 @@
-import { mkdir, unlink, writeFile } from "fs/promises";
-import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import { LeadModel } from "@/lib/models";
 import { getSession } from "@/lib/session";
+import { uploadLeadFile, deleteLeadFile } from "@/lib/storage";
+import { syncLeadToWebsiteProcess } from "@/lib/website-sync";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -27,15 +27,19 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const safeName = `otc-invoice-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const dir = path.join(process.cwd(), "public", "uploads", "leads", id);
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, safeName), buffer);
+  const invoice = await uploadLeadFile({
+    file,
+    folder: `leads/${id}`,
+    prefix: "otc-invoice",
+  });
 
-  const invoice = { name: file.name, url: `/uploads/leads/${id}/${safeName}`, uploadedAt: new Date().toISOString() };
   lead.otcInvoices = [...(lead.otcInvoices ?? []), invoice];
   await lead.save();
+
+  // Sync to student's process page
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing OTC invoice:", err)
+  );
 
   return NextResponse.json({ invoice });
 }
@@ -55,9 +59,12 @@ export async function DELETE(request: NextRequest, ctx: Ctx) {
   lead.otcInvoices = (lead.otcInvoices ?? []).filter((d: { url: string }) => d.url !== url);
   await lead.save();
 
-  try {
-    await unlink(path.join(process.cwd(), "public", url.replace(/^\//, "")));
-  } catch { /* ignore */ }
+  await deleteLeadFile(url);
+
+  // Sync to student's process page
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing OTC invoice deletion:", err)
+  );
 
   return NextResponse.json({ success: true });
 }

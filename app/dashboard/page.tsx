@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { STAGES, normalizeStage, STAGE_META } from "@/lib/constants";
+import { STAGES, isWebsiteLead, normalizeStage, STAGE_META } from "@/lib/constants";
 import {
   getConversationsByOwner,
   getLeadsByOwner,
@@ -24,6 +24,8 @@ const channelBadge: Record<string, string> = {
   Facebook: "bg-blue-50 text-blue-700 border-blue-200",
   Ads: "bg-purple-50 text-purple-700 border-purple-200",
   Email: "bg-sky-50 text-sky-700 border-sky-200",
+  Website: "bg-sky-100 text-sky-800 border-sky-300",
+  "Website Process": "bg-sky-100 text-sky-800 border-sky-300",
   "Referral/Others": "bg-amber-50 text-amber-700 border-amber-200",
   Referral: "bg-amber-50 text-amber-700 border-amber-200",
 };
@@ -77,6 +79,9 @@ const CHANNEL_ICONS: Record<string, React.ReactNode> = {
       <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
       <path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </svg>
+  ),
+  Website: (
+    <img src="/logo-icon.png" alt="EduFin" className="h-3.5 w-3.5 object-contain" />
   ),
 };
 
@@ -484,6 +489,7 @@ export default async function DashboardPage() {
     { channel: "Instagram", count: leads.filter((l) => l.channel === "Instagram").length, color: "bg-pink-500" },
     { channel: "Facebook", count: leads.filter((l) => l.channel === "Facebook").length, color: "bg-blue-500" },
     { channel: "Ads", count: leads.filter((l) => l.channel === "Ads").length, color: "bg-purple-500" },
+    { channel: "Website", count: leads.filter((l) => isWebsiteLead(l)).length, color: "bg-sky-500" },
     { channel: "Email", count: leads.filter((l) => l.channel === "Email").length, color: "bg-blue-500" },
     { channel: "Referral/Others", count: leads.filter((l) => l.channel === "Referral/Others").length, color: "bg-amber-500" },
   ];
@@ -913,12 +919,20 @@ export default async function DashboardPage() {
             </thead>
             <tbody className="divide-y divide-zinc-100">
               {recentLeads.map((lead) => {
-                const badgeClass = channelBadge[lead.channel] ?? "bg-zinc-100 text-zinc-700 border-zinc-200";
+                const isWeb = isWebsiteLead(lead);
+                const badgeClass = isWeb
+                  ? channelBadge.Website
+                  : (channelBadge[lead.channel] ?? "bg-zinc-100 text-zinc-700 border-zinc-200");
                 const stageInfo = STAGE_DETAILS[lead.stage] ?? STAGE_DETAILS.Initial;
-                const channelIcon = CHANNEL_ICONS[lead.channel] ?? null;
+                const channelIcon = isWeb ? CHANNEL_ICONS.Website : (CHANNEL_ICONS[lead.channel] ?? null);
 
                 return (
-                  <tr key={lead.id} className="group hover:bg-zinc-50/70 transition-colors">
+                  <tr
+                    key={lead.id}
+                    className={`group transition-colors ${
+                      isWeb ? "bg-sky-50/40 hover:bg-sky-50/80" : "hover:bg-zinc-50/70"
+                    }`}
+                  >
                     {/* Client Name & Company */}
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">

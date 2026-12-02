@@ -1,9 +1,9 @@
-import { mkdir, unlink, writeFile } from "fs/promises";
-import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { dbConnect } from "@/lib/mongoose";
 import { LeadModel } from "@/lib/models";
 import { getSession } from "@/lib/session";
+import { uploadLeadFile, deleteLeadFile } from "@/lib/storage";
+import { syncLeadToWebsiteProcess } from "@/lib/website-sync";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -29,20 +29,22 @@ export async function POST(request: NextRequest, ctx: Ctx) {
 
   // Delete old file if exists
   if (lead.invitationLetter?.url) {
-    try {
-      await unlink(path.join(process.cwd(), "public", lead.invitationLetter.url.replace(/^\//, "")));
-    } catch { /* ignore */ }
+    await deleteLeadFile(lead.invitationLetter.url);
   }
 
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const safeName = `invitation-letter-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-  const dir = path.join(process.cwd(), "public", "uploads", "leads", id);
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, safeName), buffer);
+  const invitationLetter = await uploadLeadFile({
+    file,
+    folder: `leads/${id}`,
+    prefix: "invitation",
+  });
 
-  const invitationLetter = { name: file.name, url: `/uploads/leads/${id}/${safeName}`, uploadedAt: new Date().toISOString() };
   lead.invitationLetter = invitationLetter;
   await lead.save();
+
+  // Sync to student's process page
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing invitation letter:", err)
+  );
 
   return NextResponse.json({ invitationLetter });
 }
@@ -57,15 +59,17 @@ export async function DELETE(_request: NextRequest, ctx: Ctx) {
   const lead = await LeadModel.findOne(session.isAdmin ? { id } : { id, ownerId: session.userId });
   if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
 
-  const url = lead.invitationLetter?.url;
+  if (lead.invitationLetter?.url) {
+    await deleteLeadFile(lead.invitationLetter.url);
+  }
+
   lead.invitationLetter = null;
   await lead.save();
 
-  if (url) {
-    try {
-      await unlink(path.join(process.cwd(), "public", url.replace(/^\//, "")));
-    } catch { /* ignore */ }
-  }
+  // Sync removal to website
+  await syncLeadToWebsiteProcess(lead).catch((err) =>
+    console.error("[website-sync] Error syncing invitation letter removal:", err)
+  );
 
   return NextResponse.json({ success: true });
 }

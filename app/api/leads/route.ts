@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { ALL_VALID_STAGES, CHANNELS, normalizeStage } from "@/lib/constants";
+import { ALL_VALID_STAGES, CHANNELS, DEFAULT_REGISTRATION_SALE, normalizeStage } from "@/lib/constants";
 import { createLead, getAllLeads, getLeadsByOwner } from "@/lib/db";
 import { getSession } from "@/lib/session";
 
@@ -40,12 +40,20 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Please enter a valid name, channel, stage, and 10-digit phone number." }, { status: 400 });
   }
 
+  const parsedValue = typeof value === "number" ? value : Number(value);
+  const resolvedValue =
+    !Number.isNaN(parsedValue) && parsedValue > 0
+      ? parsedValue
+      : normStage === "Registration"
+        ? DEFAULT_REGISTRATION_SALE
+        : 0;
+
   const lead = await createLead({
     ownerId,
     name: name.trim(),
     channel,
     platform: typeof platform === "string" ? platform.trim() : undefined,
-    value: typeof value === "number" && value >= 0 ? value : 0,
+    value: resolvedValue,
     stage: normStage,
     phone: cleanPhone,
     email: typeof email === "string" ? email.trim() : undefined,

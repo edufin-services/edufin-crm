@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { COUNTRY_OPTIONS, PIPELINE_STAGES, SERVICES, STAGES, STAGE_LABELS, STAGE_META, normalizeStage, type Channel, type Stage } from "@/lib/constants";
+import { COUNTRY_OPTIONS, DEFAULT_REGISTRATION_SALE, PIPELINE_STAGES, SERVICES, STAGES, STAGE_LABELS, STAGE_META, getStageTransitionSteps, isWebsiteLead, normalizeStage, type Channel, type Stage } from "@/lib/constants";
+import { LeadPlatformBadge } from "@/app/components/LeadPlatformBadge";
+import ConfirmStageModal, { type StageSaleUpdates } from "@/app/components/ConfirmStageModal";
 import { formatRelativeTime } from "@/lib/format";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
 import SetReminderModal from "./SetReminderModal";
@@ -103,26 +105,113 @@ const LEAD_COLORS = [
 
 const NEET_STATUS_OPTIONS = ["", "Appeared", "Passed", "Pending", "Not Applicable"];
 
-const POPULAR_UNIVERSITIES = [
-  "Kazan Federal University",
-  "Kursk State Medical University",
-  "Bashkir State Medical University",
-  "First Moscow State Medical University",
-  "Crimea Federal University",
-  "Tbilisi State Medical University",
-  "European University (Georgia)",
-  "Batumi Shota Rustaveli State University",
-  "Kazakh National Medical University",
-  "South Kazakhstan Medical Academy",
-  "Osh State University",
-  "Asian Medical Institute",
-  "International School of Medicine (ISM)",
-  "Samarkand State Medical University",
-  "Tashkent Medical Academy",
-  "China Medical University",
-  "Nanjing Medical University",
-  "Kathmandu University School of Medical Sciences",
+const UNIVERSITY_GROUPS: { country: string; universities: string[] }[] = [
+  {
+    country: "Russian Federation",
+    universities: [
+      "Altai State Medical University",
+      "Bashkir State Medical University",
+      "Chuvash State University",
+      "Crimean Federal University named after V.I. Vernadsky",
+      "Far Eastern Federal University",
+      "Immanuel Kant Baltic Federal University",
+      "Ingush State University",
+      "Ivanovo State Medical University",
+      "Kabardino-Balkarian State University",
+      "Kazan Federal University",
+      "Kazan State Medical University",
+      "Kemerovo State Medical University",
+      "Kursk State Medical University",
+      "Mari State University",
+      "National Research Nuclear University MEPhI",
+      "North-Caucasus Federal University",
+      "North-Western State Medical University",
+      "Northern State Medical University",
+      "Obninsk Institute for Nuclear Power Engineering (IATE MEPhI)",
+      "Orenburg State Medical University",
+      "Perm State Medical University named after Academician E.A. Vagner",
+      "Petrozavodsk State University",
+      "Pitirim Sorokin Syktyvkar State University",
+      "Pskov State University",
+      "Rostov State Medical University",
+      "Samara State Medical University",
+      "Sevastopol State University",
+      "Tambov State University",
+      "Tver State Medical University",
+      "Ulyanovsk State University",
+      "Volgograd State Medical University",
+      "Voronezh State Medical University",
+      "Yaroslavl State Medical University",
+    ],
+  },
+  {
+    country: "Georgia",
+    universities: [
+      "Alte University",
+      "BAU International University, Batumi",
+      "Caucasus University",
+      "David Tvildiani Medical University",
+      "East European University",
+      "East West University",
+      "Geomedi Medical University",
+      "Georgian American University",
+      "Georgian National University SEU",
+      "Grigol Robakidze University",
+      "The University of Georgia",
+    ],
+  },
+  {
+    country: "Kazakhstan",
+    universities: [
+      "Al-Farabi Kazakh National University",
+      "Caspian University (International School of Medicine)",
+      "Kazakh National Medical University",
+      "South Kazakhstan Medical Academy",
+    ],
+  },
+  {
+    country: "Kyrgyzstan",
+    universities: [
+      "Jalal-Abad International University",
+      "Kyrgyz-Russian Slavic University",
+      "Osh State University",
+    ],
+  },
+  {
+    country: "Uzbekistan",
+    universities: [
+      "Bukhara State Medical University",
+      "Samarkand State Medical University",
+      "Tashkent State Medical University",
+    ],
+  },
+  {
+    country: "China",
+    universities: [
+      "China Medical University",
+      "China Three Gorges University",
+      "Guangxi Medical University",
+      "Guangzhou Medical University",
+      "Kunming Medical University",
+      "Nanjing Medical University",
+      "Southeast University",
+      "Wenzhou Medical University",
+      "Xiamen University",
+      "Xinjiang Medical University",
+      "Xi’an Jiaotong University",
+      "Zhejiang University",
+    ],
+  },
+  {
+    country: "Nepal",
+    universities: [
+      "Kathmandu Medical College",
+      "Nobel Medical College",
+    ],
+  },
 ];
+
+const POPULAR_UNIVERSITIES = UNIVERSITY_GROUPS.flatMap((g) => g.universities);
 
 const stageColor: Record<string, string> = Object.fromEntries(
   STAGES.map((s) => [s, STAGE_META[s]?.bar || "bg-blue-500"])
@@ -281,7 +370,7 @@ export default function LeadDrawer({
 }: {
   lead: DrawerLead;
   onClose: () => void;
-  onSubmit: (data: LeadUpdate) => Promise<{ error?: string }>;
+  onSubmit: (data: Partial<LeadUpdate>) => Promise<{ error?: string }>;
   onDelete: () => void;
   onDocumentsChange: (docs: LeadDocument[]) => void;
   onProposalDocChange: (doc: LeadDocument | null) => void;
@@ -611,6 +700,7 @@ export default function LeadDrawer({
   // Form state
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [savingUniversities, setSavingUniversities] = useState(false);
   const [showStageConfirm, setShowStageConfirm] = useState(false);
   const [showReminderModal, setShowReminderModal] = useState(false);
   const [reminderAt, setReminderAt] = useState<string | undefined>(lead.reminderAt);
@@ -788,6 +878,41 @@ export default function LeadDrawer({
     contentScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  const hasSavedUniversity = Boolean(
+    (lead.preferredUniversity1 || "").trim() || (lead.preferredUniversity2 || "").trim()
+  );
+
+  const sortedUniversityGroups = useMemo(() => {
+    const c = (preferredCountry || "").trim().toLowerCase();
+    if (!c) return UNIVERSITY_GROUPS;
+    return [...UNIVERSITY_GROUPS].sort((a, b) => {
+      const aMatch = a.country.toLowerCase().includes(c) || c.includes(a.country.toLowerCase());
+      const bMatch = b.country.toLowerCase().includes(c) || c.includes(b.country.toLowerCase());
+      if (aMatch && !bMatch) return -1;
+      if (!aMatch && bMatch) return 1;
+      return 0;
+    });
+  }, [preferredCountry]);
+
+  async function handleSaveUniversities() {
+    if (!preferredUniversity1.trim() && !preferredUniversity2.trim()) {
+      setError("Please select at least one university.");
+      scrollContentToTop();
+      return;
+    }
+    setSavingUniversities(true);
+    setError("");
+    const result = await onSubmit({
+      preferredUniversity1: preferredUniversity1.trim(),
+      preferredUniversity2: preferredUniversity2.trim(),
+    });
+    setSavingUniversities(false);
+    if (result?.error) {
+      setError(result.error);
+      scrollContentToTop();
+    }
+  }
+
   // ── Submit ─────────────────────────────────────────────────────────────────
 
   async function handleSubmit() {
@@ -802,7 +927,7 @@ export default function LeadDrawer({
       }
     }
 
-    // If stage is changing, ask for confirmation first
+    // If stage is changing, prompt for any required uploads / sale values or confirmation
     if (stage !== lead.stage) {
       setShowStageConfirm(true);
       return;
@@ -811,7 +936,7 @@ export default function LeadDrawer({
     await doSubmit();
   }
 
-  async function doSubmit() {
+  async function doSubmit(saleUpdates?: StageSaleUpdates) {
     setLoading(true);
     const chosenMember = teamMembers.find((m) => m.id === assignAgentId);
     const assignAgentName =
@@ -826,13 +951,26 @@ export default function LeadDrawer({
     const cleanCountry = (preferredCountry || selectedServices[0] || "").trim();
     const finalCountry = cleanCountry.toLowerCase() === "others" ? "" : cleanCountry;
     const cleanServices = selectedServices.filter((s) => s && s.trim().toLowerCase() !== "others");
+    const effectiveSecond = saleUpdates?.secondPayment !== undefined ? saleUpdates.secondPayment : secondPayment;
+    const effectiveOtc = saleUpdates?.otcAmount !== undefined ? saleUpdates.otcAmount : otcAmount;
+    const effectiveThird = saleUpdates?.thirdPaymentAmount !== undefined ? saleUpdates.thirdPaymentAmount : thirdPaymentAmount;
+    const effectiveValue =
+      saleUpdates?.value !== undefined
+        ? saleUpdates.value
+        : normalizeStage(stage) === "Registration" && (!value || value <= 0) && (!lead.value || lead.value <= 0)
+        ? DEFAULT_REGISTRATION_SALE
+        : Number(value) || 0;
 
     const result = await onSubmit({
       name, stage, email, secondaryEmail, phone, color, notes, services: cleanServices,
       city, state, neetStatus, preferredCountry: finalCountry, preferredUniversity1, preferredUniversity2,
       assignAgent: assignAgentName,
       ownerId: effectiveOwnerId,
-      firstPayment, secondPayment, thirdPaymentAmount, otcAmount, totalServiceCharge,
+      firstPayment,
+      secondPayment: effectiveSecond,
+      thirdPaymentAmount: effectiveThird,
+      otcAmount: effectiveOtc,
+      totalServiceCharge,
       tuitionFee, hostelFee,
       companyName, designation,
       yearlyVolume: yearlyVolume !== "" ? Number(yearlyVolume) : 0,
@@ -840,7 +978,7 @@ export default function LeadDrawer({
       rateOfferedCard: rateOfferedCard !== "" ? Number(rateOfferedCard) : 0,
       rateOfferedTTDD: rateOfferedTTDD !== "" ? Number(rateOfferedTTDD) : 0,
       nextFollowUp, feedback, clientVisitStatus,
-      value: Number(value) || 0,
+      value: effectiveValue,
     });
     setLoading(false);
     if (result.error) {
@@ -979,9 +1117,13 @@ export default function LeadDrawer({
                       <span>{phone || lead.phone}</span>
                     </a>
                   )}
-                  <span className="inline-flex items-center rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10.5px] font-bold text-zinc-700">
-                    {lead.channel}
-                  </span>
+                  {isWebsiteLead(lead) ? (
+                    <LeadPlatformBadge channel={lead.channel} platform={lead.platform} />
+                  ) : (
+                    <span className="inline-flex items-center rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10.5px] font-bold text-zinc-700">
+                      {lead.channel}
+                    </span>
+                  )}
                   {!isAtFinalStage && (
                     <span className="text-[11px] font-extrabold text-emerald-600">{progressPct}%</span>
                   )}
@@ -1067,6 +1209,77 @@ export default function LeadDrawer({
                           </span>
                         </div>
                       ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ── Choose University Prompt (Website leads only, hides once saved) ── */}
+              {isWebsiteLead(lead) && !hasSavedUniversity && (
+                <div className="px-5 pt-3 pb-1">
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-3 shadow-2xs space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-sky-800 block">
+                          Choose University
+                        </span>
+                        <p className="text-[11px] text-sky-900/75 mt-0.5 leading-snug">
+                          Select university options to update Step 2 (Selection of University) on the student&apos;s website portal.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2">
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-zinc-600 mb-1">
+                          University 1
+                        </label>
+                        <select
+                          value={preferredUniversity1}
+                          onChange={(e) => setPreferredUniversity1(e.target.value)}
+                          className="w-full rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all"
+                        >
+                          <option value="">Select University 1</option>
+                          {sortedUniversityGroups.map((group) => (
+                            <optgroup key={group.country} label={group.country}>
+                              {group.universities.map((uni) => (
+                                <option key={uni} value={uni}>{uni}</option>
+                              ))}
+                            </optgroup>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[10.5px] font-bold text-zinc-600 mb-1">
+                          University 2 (Optional)
+                        </label>
+                        <select
+                          value={preferredUniversity2}
+                          onChange={(e) => setPreferredUniversity2(e.target.value)}
+                          className="w-full rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100 transition-all"
+                        >
+                          <option value="">Select University 2 (Optional)</option>
+                          {sortedUniversityGroups.map((group) => (
+                            <optgroup key={group.country} label={group.country}>
+                              {group.universities.map((uni) => (
+                                <option key={uni} value={uni}>{uni}</option>
+                              ))}
+                            </optgroup>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-0.5">
+                      <button
+                        type="button"
+                        onClick={handleSaveUniversities}
+                        disabled={savingUniversities || (!preferredUniversity1.trim() && !preferredUniversity2.trim())}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-sky-700 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                      >
+                        {savingUniversities ? "Saving..." : "Save Universities"}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -1358,7 +1571,15 @@ export default function LeadDrawer({
                   onChange={(e) => {
                     const newStage = e.target.value as Stage;
                     setStage(newStage);
-                    if ((newStage === "Visa Process" || (newStage as string) === "Visa Success" || (newStage as string) === "Confirmed") && (lead.stage as string) !== "Visa Process" && (lead.stage as string) !== "Visa Success" && (lead.stage as string) !== "Confirmed") {
+                    if (normalizeStage(newStage) === "Registration" && (!value || value <= 0)) {
+                      setValue(DEFAULT_REGISTRATION_SALE);
+                    }
+                    const reqSteps = getStageTransitionSteps(
+                      { ...lead, admissionLetter, invitationLetter, secondPayment, otcAmount, thirdPaymentAmount },
+                      lead.stage,
+                      newStage
+                    );
+                    if (reqSteps.length > 0 && normalizeStage(newStage) !== normalizeStage(lead.stage)) {
                       setShowStageConfirm(true);
                     }
                   }}
@@ -1778,97 +1999,43 @@ export default function LeadDrawer({
         </div>
 
         {/* ── Stage change confirmation overlay ─────────────────────────────── */}
-        {showStageConfirm && (() => {
-          const isSuccessStage = stage === "Visa Process" || (stage as string) === "Visa Success" || (stage as string) === "Confirmed";
-          return (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={() => setShowStageConfirm(false)}>
-            <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl ring-1 ring-zinc-200" onClick={(e) => e.stopPropagation()}>
-              <div className="px-5 pt-5 pb-4">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-full mb-3 ${isSuccessStage ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"}`}>
-                  {isSuccessStage ? (
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                      <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
-                  ) : (
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M12 9v4M12 17h.01"/>
-                      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
-                  )}
-                </div>
-                <h3 className="text-base font-bold text-zinc-900 mb-1">
-                  {isSuccessStage ? "Visa Success Confirmed!" : "Move to next stage?"}
-                </h3>
-                <p className="text-sm text-zinc-500">
-                  {isSuccessStage ? (
-                    <>
-                      Advance <span className="font-semibold text-zinc-800">{lead.name}</span> to{" "}
-                      <span className="font-semibold text-emerald-600">Visa Success</span>. Enter the confirmed revenue for this deal below:
-                    </>
-                  ) : (
-                    <>
-                      This will advance <span className="font-semibold text-zinc-800">{lead.name}</span> from{" "}
-                      <span className="font-semibold text-zinc-800">{lead.stage}</span> to{" "}
-                      <span className="font-semibold text-brand-600">{stage}</span>.
-                    </>
-                  )}
-                </p>
-
-                {isSuccessStage && (
-                  <div className="mt-4">
-                    <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                      Deal Revenue (₹)
-                    </label>
-                    <div className="relative flex items-center rounded-xl border border-zinc-300 bg-zinc-50 px-3.5 py-2.5 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 transition-all">
-                      <span className="text-base font-bold text-zinc-400 mr-2 select-none">₹</span>
-                      <input
-                        type="number"
-                        min="0"
-                        autoFocus
-                        value={value === 0 ? "" : value}
-                        onChange={(e) => setValue(e.target.value === "" ? 0 : Number(e.target.value))}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && !loading) {
-                            e.preventDefault();
-                            setShowStageConfirm(false);
-                            doSubmit();
-                          }
-                        }}
-                        placeholder="e.g. 50000"
-                        className="w-full bg-transparent text-base font-bold text-zinc-900 outline-none placeholder:text-zinc-400 [appearance:textfield]"
-                      />
-                    </div>
-                    {value > 0 && (
-                      <p className="mt-1.5 text-xs font-semibold text-emerald-600">
-                        ₹{Number(value).toLocaleString("en-IN")}
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-2 px-5 pb-5">
-                <button
-                  type="button"
-                  onClick={() => setShowStageConfirm(false)}
-                  className="flex-1 rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowStageConfirm(false); doSubmit(); }}
-                  disabled={loading}
-                  className={`flex-1 rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60 ${
-                    isSuccessStage ? "bg-emerald-600 hover:bg-emerald-700" : "bg-brand-600 hover:bg-brand-700"
-                  }`}
-                >
-                  {loading ? "Moving..." : isSuccessStage ? "Confirm Deal" : "Confirm"}
-                </button>
-              </div>
-            </div>
-          </div>
-          );
-        })()}
+        {showStageConfirm && (
+          <ConfirmStageModal
+            lead={{
+              id: lead.id,
+              name: name || lead.name,
+              channel: lead.channel,
+              platform: lead.platform,
+              value,
+              admissionLetter,
+              invitationLetter,
+              secondPayment,
+              otcAmount,
+              thirdPaymentAmount,
+            }}
+            from={lead.stage}
+            to={stage}
+            loading={loading}
+            onDocUploaded={(docPatch) => {
+              if ("admissionLetter" in docPatch) {
+                setAdmissionLetter(docPatch.admissionLetter);
+                onAdmissionLetterChange(docPatch.admissionLetter);
+              } else {
+                setInvitationLetter(docPatch.invitationLetter);
+                onInvitationLetterChange(docPatch.invitationLetter);
+              }
+            }}
+            onConfirm={(saleUpdates) => {
+              setShowStageConfirm(false);
+              if (typeof saleUpdates.value === "number") setValue(saleUpdates.value);
+              if (typeof saleUpdates.secondPayment === "number") setSecondPayment(saleUpdates.secondPayment);
+              if (typeof saleUpdates.otcAmount === "number") setOtcAmount(saleUpdates.otcAmount);
+              if (typeof saleUpdates.thirdPaymentAmount === "number") setThirdPaymentAmount(saleUpdates.thirdPaymentAmount);
+              doSubmit(saleUpdates);
+            }}
+            onCancel={() => setShowStageConfirm(false)}
+          />
+        )}
 
         {/* ── Footer ─────────────────────────────────────────────────────────── */}
         <div className="flex-none flex items-center justify-between gap-3 px-5 py-3.5 border-t border-zinc-200/80 bg-zinc-50/50 backdrop-blur-xs">

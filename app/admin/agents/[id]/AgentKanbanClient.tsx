@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CHANNELS, COUNTRY_OPTIONS, SERVICES, STAGES, STAGE_LABELS, STAGE_META, normalizeStage, DEFAULT_USER_PASSWORD, type Channel, type Stage } from "@/lib/constants";
+import { CHANNELS, COUNTRY_OPTIONS, DEFAULT_REGISTRATION_SALE, SERVICES, STAGES, STAGE_LABELS, STAGE_META, getStageTransitionSteps, isPaymentSaleStage, isWebsiteLead, normalizeStage, DEFAULT_USER_PASSWORD, stageRequiresSaleInput, type Channel, type Stage } from "@/lib/constants";
 import { formatRelativeTime } from "@/lib/format";
+import { LeadPlatformBadge } from "@/app/components/LeadPlatformBadge";
 import LeadDrawer, { type DrawerLead } from "@/app/dashboard/leads/LeadDrawer";
 import SetReminderModal from "@/app/dashboard/leads/SetReminderModal";
 import ViewNoteModal, { getNoteStatus } from "@/app/dashboard/leads/ViewNoteModal";
 import ConfirmModal from "@/app/components/ConfirmModal";
+import ConfirmStageModal, { type StageSaleUpdates } from "@/app/components/ConfirmStageModal";
+import DragStageBar from "@/app/components/DragStageBar";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
+import { useKanbanDragScroll } from "@/lib/useKanbanDragScroll";
 
 type Lead = DrawerLead & { value: number; formNotes?: string };
 
@@ -38,8 +42,11 @@ const LEAD_COLORS = [
   { value: "orange",  bg: "bg-orange-100/90",  border: "border-orange-400/80", accent: "border-l-4 border-l-orange-600" },
 ];
 
-function cardBg(color?: string) {
+function cardBg(color?: string, isWebsite?: boolean) {
   const c = LEAD_COLORS.find((x) => x.value === (color ?? "")) ?? LEAD_COLORS[0];
+  if (c.value === "" && isWebsite) {
+    return "bg-gradient-to-br from-sky-50/95 via-white to-cyan-50/75 border-sky-300";
+  }
   return `${c.bg} ${c.border} ${c.accent}`;
 }
 
@@ -266,6 +273,7 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<Stage | null>(null);
+  useKanbanDragScroll(kanbanBoardRef, Boolean(draggingId));
   const [stageFilter, setStageFilter] = useState<string>("All Stages");
   const [channelFilter, setChannelFilter] = useState<Channel | "All">("All");
   const [serviceFilter, setServiceFilter] = useState<string>("All Services");
@@ -291,21 +299,34 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
   const [pendingStage, setPendingStage] = useState<{ id: string; from: Stage; to: Stage } | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
 
-  const triggerStageChange = (id: string, toStage: Stage) => {
+  const triggerStageChange = async (id: string, toStage: Stage) => {
     const targetLead = leads.find((l) => l.id === id);
     if (!targetLead || targetLead.stage === toStage) return;
 
-    if (toStage === "Visa Process" || (toStage as string) === "Visa Success" || (toStage as string) === "Confirmed") {
+    if (getStageTransitionSteps(targetLead, targetLead.stage, toStage).length > 0) {
       setPendingStage({ id, from: targetLead.stage, to: toStage });
       return;
     }
 
-    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage: toStage } : l)));
-    fetch(`/api/admin/leads/${id}`, {
+    const optimisticRegValue =
+      normalizeStage(toStage) === "Registration" &&
+      normalizeStage(targetLead.stage) !== "Registration" &&
+      (!targetLead.value || targetLead.value <= 0)
+        ? { value: DEFAULT_REGISTRATION_SALE }
+        : {};
+
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage: toStage, ...optimisticRegValue } : l)));
+    setEditingLead((prev) => (prev?.id === id ? { ...prev, stage: toStage, ...optimisticRegValue } : prev));
+    const res = await fetch(`/api/admin/leads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ stage: toStage }),
     });
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.lead) {
+      setLeads((prev) => prev.map((l) => (l.id === body.lead.id ? { ...l, ...body.lead } : l)));
+      setEditingLead((prev) => (prev?.id === body.lead.id ? { ...prev, ...body.lead } : prev));
+    }
   };
 
   // Drag and drop handler
@@ -317,13 +338,13 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
     triggerStageChange(id, toStage);
   };
 
-  const confirmStageChange = async (revenue?: number) => {
+  const confirmStageChange = async (saleUpdates: StageSaleUpdates) => {
     if (!pendingStage) return;
     setConfirmLoading(true);
-    const payload: { stage: Stage; value?: number } = { stage: pendingStage.to };
-    if ((pendingStage.to === "Visa Process" || (pendingStage.to as string) === "Visa Success" || (pendingStage.to as string) === "Confirmed") && typeof revenue === "number") {
-      payload.value = revenue;
-    }
+    const payload: { stage: Stage } & StageSaleUpdates = {
+      stage: pendingStage.to,
+      ...saleUpdates,
+    };
     const res = await fetch(`/api/admin/leads/${pendingStage.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -338,7 +359,7 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
     }
   };
 
-  async function handleAddDeal(deal: { name: string; channel: Channel; stage: Stage; phone: string; services?: string[]; notes?: string }) {
+  async function handleAddDeal(deal: { name: string; channel: Channel; stage: Stage; phone: string; services?: string[]; notes?: string; value?: number }) {
     const res = await fetch("/api/admin/leads", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -795,7 +816,7 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
 
           <div
             ref={kanbanBoardRef}
-            className="flex gap-3 overflow-x-auto pb-6 min-h-[calc(100vh-210px)] items-start w-full pr-2 scroll-smooth"
+            className="flex gap-3 overflow-x-auto pb-6 min-h-[calc(100vh-210px)] items-start w-full pr-2"
           >
           {STAGES.map((stage) => {
             const stageLeads = filteredLeads.filter((l) => normalizeStage(l.stage) === stage);
@@ -807,9 +828,27 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
             return (
               <div
                 key={stage}
-                onDragOver={(e) => { e.preventDefault(); setDragOverStage(stage); }}
-                onDragLeave={() => setDragOverStage(null)}
-                onDrop={() => handleDrop(stage)}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  e.dataTransfer.dropEffect = "move";
+                  if (dragOverStage !== stage) setDragOverStage(stage);
+                }}
+                onDragEnter={(e) => {
+                  e.preventDefault();
+                  setDragOverStage(stage);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                    setDragOverStage((p) => (p === stage ? null : p));
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverStage(null);
+                  const id = e.dataTransfer.getData("text/plain") || draggingId;
+                  setDraggingId(null);
+                  if (id) triggerStageChange(id, stage);
+                }}
                 className={`flex w-[290px] min-w-[290px] shrink-0 flex-col rounded-2xl bg-[#f8fafc] p-2.5 transition-all duration-200 border border-zinc-200/80 h-fit shadow-2xs ${
                   isDragTarget ? "bg-emerald-50/80 border-emerald-400 ring-2 ring-emerald-200" : ""
                 }`}
@@ -834,15 +873,20 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
                     stageLeads.map((deal) => {
                       const nextStage = STAGES[STAGES.indexOf(stage) + 1] as Stage | undefined;
                       const nextMeta = nextStage ? stageMeta[nextStage] : undefined;
+                      const isWebsite = isWebsiteLead(deal);
 
                       return (
                         <div
                           key={deal.id}
                           draggable
-                          onDragStart={() => setDraggingId(deal.id)}
+                          onDragStart={(e) => {
+                            e.dataTransfer.setData("text/plain", deal.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            setDraggingId(deal.id);
+                          }}
                           onDragEnd={() => { setDraggingId(null); setDragOverStage(null); }}
                           onClick={() => setEditingLead(deal)}
-                          className={`group cursor-pointer rounded-2xl border p-4 shadow-xs transition-all hover:shadow-md ${cardBg(deal.color)} ${
+                          className={`group cursor-pointer rounded-2xl border p-4 shadow-xs transition-all hover:shadow-md ${cardBg(deal.color, isWebsite)} ${
                             draggingId === deal.id ? "opacity-30 scale-95" : ""
                           }`}
                         >
@@ -851,15 +895,7 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
                             <p className="truncate text-xl font-black text-zinc-900 leading-tight group-hover:text-emerald-800 transition-colors">
                               {deal.name}
                             </p>
-                            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
-                              (deal.platform === "fb" || deal.channel === "Facebook")
-                                ? "bg-blue-50 text-[#1877F2] border-blue-200"
-                                : (deal.platform === "ig" || deal.channel === "Instagram")
-                                ? "bg-pink-50 text-pink-700 border-pink-200"
-                                : (channelPill[deal.channel] ?? "bg-zinc-50 text-zinc-600 border-zinc-200")
-                            }`}>
-                              {deal.platform === "fb" ? "Facebook" : deal.platform === "ig" ? "Instagram" : deal.channel}
-                            </span>
+                            <LeadPlatformBadge channel={deal.channel} platform={deal.platform} />
                           </div>
 
                           {/* Phone */}
@@ -987,6 +1023,18 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
             );
           })}
         </div>
+        {draggingId && (
+          <DragStageBar
+            visible={true}
+            currentStage={leads.find((l) => l.id === draggingId)?.stage}
+            onDropStage={(stage) => {
+              const id = draggingId;
+              setDraggingId(null);
+              setDragOverStage(null);
+              if (id) triggerStageChange(id, stage);
+            }}
+          />
+        )}
       </div>
       ) : (
         /* ── TABLE / LIST VIEW ─────────────────────────────────────────────── */
@@ -1228,17 +1276,21 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
       )}
 
       {/* ── Confirm Stage Modal ────────────────────────────────────────────── */}
-      {pendingStage && (
-        <ConfirmStageModal
-          leadName={leads.find((l) => l.id === pendingStage.id)?.name ?? ""}
-          from={pendingStage.from}
-          to={pendingStage.to}
-          initialValue={leads.find((l) => l.id === pendingStage.id)?.value}
-          loading={confirmLoading}
-          onConfirm={(revenue) => confirmStageChange(revenue)}
-          onCancel={() => setPendingStage(null)}
-        />
-      )}
+      {pendingStage && (() => {
+        const targetLead = leads.find((l) => l.id === pendingStage.id);
+        if (!targetLead) return null;
+        return (
+          <ConfirmStageModal
+            lead={targetLead}
+            from={pendingStage.from}
+            to={pendingStage.to}
+            loading={confirmLoading}
+            onDocUploaded={(docPatch) => patchLead(targetLead.id, docPatch)}
+            onConfirm={confirmStageChange}
+            onCancel={() => setPendingStage(null)}
+          />
+        );
+      })()}
 
       {editingLead && (
         <LeadDrawer
@@ -1370,12 +1422,15 @@ function AddDealModal({
   stage: Stage;
   agentName: string;
   onClose: () => void;
-  onSubmit: (deal: { name: string; channel: Channel; stage: Stage; phone: string; services?: string[]; notes?: string }) => Promise<{ error?: string }>;
+  onSubmit: (deal: { name: string; channel: Channel; stage: Stage; phone: string; services?: string[]; notes?: string; value?: number }) => Promise<{ error?: string }>;
 }) {
   const [name, setName] = useState("");
   const [channel, setChannel] = useState<Channel>(CHANNELS[0]);
   const [phone, setPhone] = useState("");
   const [stageVal, setStageVal] = useState<Stage>(stage);
+  const [value, setValue] = useState<number | "">(
+    normalizeStage(stage) === "Registration" ? DEFAULT_REGISTRATION_SALE : ""
+  );
   const [selectedServices, setSelectedServices] = useState<string[]>(["Domestic Tours"]);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -1395,7 +1450,17 @@ function AddDealModal({
       setError("Phone number must be exactly 10 digits.");
       return;
     }
+    if (isPaymentSaleStage(stageVal) && (value === "" || Number(value) < 0)) {
+      setError(`Please enter the sale amount for ${stageVal}.`);
+      return;
+    }
     setLoading(true);
+    const resolvedVal =
+      typeof value === "number" && value >= 0
+        ? value
+        : normalizeStage(stageVal) === "Registration"
+        ? DEFAULT_REGISTRATION_SALE
+        : 0;
     const result = await onSubmit({
       name,
       channel,
@@ -1403,6 +1468,7 @@ function AddDealModal({
       phone: cleanPhone,
       services: selectedServices,
       notes,
+      value: resolvedVal,
     });
     setLoading(false);
     if (result?.error) setError(result.error);
@@ -1479,11 +1545,43 @@ function AddDealModal({
             </div>
             <div>
               <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wide">Stage</label>
-              <select value={stageVal} onChange={(e) => setStageVal(e.target.value as Stage)} className={inputCls}>
+              <select
+                value={stageVal}
+                onChange={(e) => {
+                  const next = e.target.value as Stage;
+                  setStageVal(next);
+                  if (normalizeStage(next) === "Registration" && (value === "" || value === 0)) {
+                    setValue(DEFAULT_REGISTRATION_SALE);
+                  } else if (isPaymentSaleStage(next) && value === DEFAULT_REGISTRATION_SALE) {
+                    setValue("");
+                  }
+                }}
+                className={inputCls}
+              >
                 {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
           </div>
+
+          {stageRequiresSaleInput(stageVal) && (
+            <div>
+              <label className="block text-xs font-semibold text-emerald-700 uppercase tracking-wide">
+                {isPaymentSaleStage(stageVal) ? "Sale Amount (₹) *" : "Deal Revenue (₹)"}
+              </label>
+              <div className="relative flex items-center">
+                <span className="absolute left-3 text-xs font-bold text-zinc-400 select-none">₹</span>
+                <input
+                  type="number"
+                  min="0"
+                  required={isPaymentSaleStage(stageVal)}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value === "" ? "" : Number(e.target.value))}
+                  placeholder={isPaymentSaleStage(stageVal) ? "Enter sale amount" : "e.g. 50000"}
+                  className={`${inputCls} pl-6 font-bold text-zinc-900`}
+                />
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-100 shrink-0">
             <button type="button" onClick={onClose} className="rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-600 transition-colors shadow-2xs">
@@ -1494,107 +1592,6 @@ function AddDealModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
-  );
-}
-
-// ── Confirm Stage Modal ────────────────────────────────────────────────────────
-
-function ConfirmStageModal({
-  leadName, from, to, initialValue = 0, loading, onConfirm, onCancel,
-}: {
-  leadName: string; from: Stage; to: Stage; initialValue?: number; loading: boolean;
-  onConfirm: (revenue?: number) => void; onCancel: () => void;
-}) {
-  useBodyScrollLock();
-  const [revenue, setRevenue] = useState<number | "">(initialValue > 0 ? initialValue : "");
-  const isConfirmed = to === "Visa Process" || (to as string) === "Visa Success" || (to as string) === "Confirmed";
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overscroll-contain"
-      onClick={onCancel}
-      onWheel={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
-    >
-      <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl ring-1 ring-zinc-200" onClick={(e) => e.stopPropagation()}>
-        <div className="px-5 pt-5 pb-4">
-          <div className={`flex h-10 w-10 items-center justify-center rounded-full mb-3 ${isConfirmed ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"}`}>
-            {isConfirmed ? (
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 9v4M12 17h.01"/>
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            )}
-          </div>
-          <h3 className="text-base font-bold text-zinc-900 mb-1">
-            {isConfirmed ? "Deal Confirmed!" : "Move to next stage?"}
-          </h3>
-          <p className="text-sm text-zinc-500">
-            {isConfirmed ? (
-              <>
-                Advance <span className="font-semibold text-zinc-800">{leadName}</span> to{" "}
-                <span className="font-semibold text-emerald-600">Confirmed</span>. Enter the confirmed revenue for this deal below:
-              </>
-            ) : (
-              <>
-                This will advance <span className="font-semibold text-zinc-800">{leadName}</span> from{" "}
-                <span className="font-semibold text-zinc-800">{from}</span> →{" "}
-                <span className="font-semibold text-brand-600">{to}</span>.
-              </>
-            )}
-          </p>
-
-          {isConfirmed && (
-            <div className="mt-4">
-              <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                Deal Revenue (₹)
-              </label>
-              <div className="relative flex items-center rounded-xl border border-zinc-300 bg-zinc-50 px-3.5 py-2.5 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 transition-all">
-                <span className="text-base font-bold text-zinc-400 mr-2 select-none">₹</span>
-                <input
-                  type="number"
-                  min="0"
-                  autoFocus
-                  value={revenue}
-                  onChange={(e) => setRevenue(e.target.value === "" ? "" : Number(e.target.value))}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !loading) {
-                      e.preventDefault();
-                      onConfirm(revenue === "" ? 0 : Number(revenue));
-                    }
-                  }}
-                  placeholder="e.g. 50000"
-                  className="w-full bg-transparent text-base font-bold text-zinc-900 outline-none placeholder:text-zinc-400 [appearance:textfield]"
-                />
-              </div>
-              {typeof revenue === "number" && revenue > 0 && (
-                <p className="mt-1.5 text-xs font-semibold text-emerald-600">
-                  ₹{revenue.toLocaleString("en-IN")}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="flex gap-2 px-5 pb-5">
-          <button onClick={onCancel} className="flex-1 rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={() => onConfirm(isConfirmed ? (revenue === "" ? 0 : Number(revenue)) : undefined)}
-            disabled={loading}
-            className={`flex-1 rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60 ${
-              isConfirmed ? "bg-emerald-600 hover:bg-emerald-700" : "bg-brand-600 hover:bg-brand-700"
-            }`}
-          >
-            {loading ? "Moving…" : isConfirmed ? "Confirm Deal" : "Confirm"}
-          </button>
-        </div>
       </div>
     </div>
   );

@@ -2,14 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { CHANNELS, COUNTRY_OPTIONS, SERVICES, STAGES, STAGE_LABELS, STAGE_META, normalizeStage, type Channel, type Stage } from "@/lib/constants";
+import { CHANNELS, COUNTRY_OPTIONS, DEFAULT_REGISTRATION_SALE, SERVICES, STAGES, STAGE_LABELS, STAGE_META, getStageTransitionSteps, isPaymentSaleStage, isWebsiteLead, normalizeStage, stageRequiresSaleInput, type Channel, type Stage } from "@/lib/constants";
 import { formatRelativeTime } from "@/lib/format";
+import { LeadPlatformBadge } from "@/app/components/LeadPlatformBadge";
 import LeadDrawer, { type DrawerLead, type LeadDocument, type LeadUpdate } from "./LeadDrawer";
 import SetReminderModal from "./SetReminderModal";
 import ViewNoteModal, { getNoteStatus } from "./ViewNoteModal";
 import { playReminderChime, sendBrowserNotification } from "@/lib/sound";
 import ConfirmModal from "@/app/components/ConfirmModal";
+import ConfirmStageModal, { type StageSaleUpdates } from "@/app/components/ConfirmStageModal";
+import DragStageBar from "@/app/components/DragStageBar";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
+import { useKanbanDragScroll } from "@/lib/useKanbanDragScroll";
 
 type Lead = DrawerLead & { value: number };
 
@@ -34,15 +38,18 @@ function isColoredCard(color?: string): boolean {
   return Boolean(color && color !== "");
 }
 
-function cardBg(color?: string) {
+function cardBg(color?: string, isWebsite?: boolean) {
   const c = LEAD_COLORS.find((x) => x.value === (color ?? "")) ?? LEAD_COLORS[0];
   if (c.value === "") {
+    if (isWebsite) {
+      return "bg-gradient-to-br from-sky-50/95 via-white to-cyan-50/75 border-sky-300 text-zinc-900 shadow-[0_2px_10px_rgba(14,165,233,0.12)] hover:border-sky-400 hover:shadow-[0_4px_14px_rgba(14,165,233,0.18)]";
+    }
     return "bg-white border-zinc-200/90 text-zinc-900 shadow-2xs hover:shadow-md";
   }
   return `${c.bg} ${c.border} text-white shadow-md shadow-zinc-900/10`;
 }
 
-function tableRowBg(color?: string) {
+function tableRowBg(color?: string, isWebsite?: boolean) {
   switch (color) {
     case "sky":
       return "bg-[#0284c7] text-white hover:bg-[#0369a1]";
@@ -57,172 +64,11 @@ function tableRowBg(color?: string) {
     case "orange":
       return "bg-[#ea580c] text-white hover:bg-[#c2410c]";
     default:
+      if (isWebsite) {
+        return "bg-sky-50/40 hover:bg-sky-50/80 text-zinc-900 border-l-4 border-l-transparent";
+      }
       return "bg-white hover:bg-zinc-50/90 text-zinc-900 border-l-4 border-l-transparent";
   }
-}
-
-// ── Channel Icon Component ─────────────────────────────────────────────────────
-function ChannelIcon({ channel, platform, className = "h-3.5 w-3.5" }: { channel?: Channel | string; platform?: string; className?: string }) {
-  const normPlatform = (platform || "").toLowerCase();
-  if (normPlatform === "fb" || normPlatform.includes("face") || channel === "Facebook") {
-    return (
-      <svg className={className} viewBox="0 0 24 24" fill="none">
-        <circle cx="12" cy="12" r="12" fill="#1877F2" />
-        <path
-          d="M15.12 12.67l.46-3h-2.88V7.72c0-.82.4-1.62 1.69-1.62h1.31V3.54s-1.19-.2-2.33-.2c-2.37 0-3.92 1.44-3.92 4.04v2.29H6.81v3h2.62v7.26c.53.08 1.07.13 1.62.13s1.09-.05 1.62-.13v-7.26h2.45z"
-          fill="#FFFFFF"
-        />
-      </svg>
-    );
-  }
-  if (normPlatform === "ig" || normPlatform.includes("insta") || channel === "Instagram") {
-    return (
-      <svg className={`${className} text-[#E1306C]`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/>
-        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>
-        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
-      </svg>
-    );
-  }
-  switch (channel) {
-    case "WhatsApp":
-      return (
-        <svg className={`${className} text-emerald-600`} viewBox="0 0 24 24" fill="currentColor">
-          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.885-9.885 9.885m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-        </svg>
-      );
-    case "Instagram":
-      return (
-        <svg className={`${className} text-[#E1306C]`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/>
-          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/>
-          <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
-        </svg>
-      );
-    case "Facebook":
-      return (
-        <svg className={className} viewBox="0 0 24 24" fill="none">
-          <circle cx="12" cy="12" r="12" fill="#1877F2" />
-          <path
-            d="M15.12 12.67l.46-3h-2.88V7.72c0-.82.4-1.62 1.69-1.62h1.31V3.54s-1.19-.2-2.33-.2c-2.37 0-3.92 1.44-3.92 4.04v2.29H6.81v3h2.62v7.26c.53.08 1.07.13 1.62.13s1.09-.05 1.62-.13v-7.26h2.45z"
-            fill="#FFFFFF"
-          />
-        </svg>
-      );
-    case "Meta Ads":
-      return (
-        <svg className={`${className} text-[#0081FB]`} viewBox="0 0 24 24" fill="currentColor">
-          <path d="M16.965 5.568c-1.996 0-3.42 1.066-4.965 2.875-1.545-1.809-2.969-2.875-4.965-2.875C3.398 5.568 0.5 8.441 0.5 12.005c0 3.564 2.898 6.437 6.535 6.437 2.115 0 3.654-1.127 5.066-3.003 1.412 1.876 2.951 3.003 5.066 3.003 3.637 0 6.535-2.873 6.535-6.437 0-3.564-2.898-6.437-6.737-6.437zm0 10.457c-2.197 0-3.785-1.697-4.965-3.593 1.18-1.896 2.768-3.593 4.965-3.593 2.268 0 4.098 1.621 4.098 3.593 0 1.972-1.83 3.593-4.098 3.593zm-9.93 0c-2.268 0-4.098-1.621-4.098-3.593 0-1.972 1.83-3.593 4.098-3.593 2.197 0 3.785 1.697 4.965 3.593-1.18 1.896-2.768 3.593-4.965 3.593z"/>
-        </svg>
-      );
-    case "Ads":
-      return (
-        <svg className={`${className} text-purple-600`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
-        </svg>
-      );
-    case "Website":
-      return (
-        <svg className={`${className} text-sky-600`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-        </svg>
-      );
-    case "Google Sheets":
-      return (
-        <svg className={`${className} text-emerald-600`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>
-        </svg>
-      );
-    case "Email":
-      return (
-        <svg className={`${className} text-sky-600`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
-          <polyline points="22,6 12,13 2,6"/>
-        </svg>
-      );
-    default:
-      return (
-        <svg className={`${className} text-amber-600`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
-        </svg>
-      );
-  }
-}
-
-function LeadPlatformBadge({
-  channel,
-  platform,
-  isColored,
-  iconOnly = false,
-}: {
-  channel?: Channel | string;
-  platform?: string;
-  isColored?: boolean;
-  iconOnly?: boolean;
-}) {
-  const normPlat = (platform || "").toLowerCase();
-  const isFb = normPlat === "fb" || normPlat.includes("face") || channel === "Facebook";
-  const isIg = normPlat === "ig" || normPlat.includes("insta") || channel === "Instagram";
-
-  let label = channel || "Direct";
-  let theme = "bg-zinc-100 text-zinc-700 border-zinc-200";
-
-  if (isFb) {
-    label = "Facebook";
-    theme = "bg-blue-50 text-[#1877F2] border-blue-200";
-  } else if (isIg) {
-    label = "Instagram";
-    theme = "bg-pink-50 text-pink-700 border-pink-200";
-  } else if (channel === "WhatsApp") {
-    label = "WhatsApp";
-    theme = "bg-emerald-50 text-emerald-700 border-emerald-200";
-  } else if (channel === "Meta Ads") {
-    label = "Meta Ads";
-    theme = "bg-indigo-50 text-indigo-700 border-indigo-200";
-  } else if (channel === "Website") {
-    label = "Website";
-    theme = "bg-sky-50 text-sky-700 border-sky-200";
-  } else if (channel === "Google Sheets") {
-    label = "Sheets";
-    theme = "bg-emerald-50 text-emerald-700 border-emerald-200";
-  } else if (channel === "Email") {
-    label = "Email";
-    theme = "bg-sky-50 text-sky-700 border-sky-200";
-  } else if (channel === "Ads") {
-    label = "Ads";
-    theme = "bg-purple-50 text-purple-700 border-purple-200";
-  } else if (channel === "Referral/Others") {
-    label = "Referral";
-    theme = "bg-amber-50 text-amber-700 border-amber-200";
-  }
-
-  const tooltipTitle = `Channel: ${channel || "N/A"}${platform ? ` · Platform: ${platform}` : ""}`;
-
-  if (iconOnly) {
-    return (
-      <span
-        className="inline-flex items-center justify-center shrink-0 self-center"
-        title={tooltipTitle}
-      >
-        <ChannelIcon channel={channel} platform={platform} className="h-4 w-4 shrink-0" />
-      </span>
-    );
-  }
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold border shrink-0 ${
-        isColored
-          ? "bg-white text-zinc-900 border-white/60 shadow-2xs"
-          : theme
-      }`}
-      title={tooltipTitle}
-    >
-      <ChannelIcon channel={channel} platform={platform} className="h-3 w-3 shrink-0" />
-      <span>{label}</span>
-    </span>
-  );
 }
 
 // ── Avatar helpers ─────────────────────────────────────────────────────────────
@@ -387,6 +233,7 @@ function LeadsPageContent() {
   const [editingLead, setEditingLead] = useState<Lead | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<Stage | null>(null);
+  useKanbanDragScroll(kanbanBoardRef, Boolean(draggingId));
   const [leadToDelete, setLeadToDelete] = useState<{ id: string; name: string; stage?: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -538,7 +385,7 @@ function LeadsPageContent() {
 
   function handleStageChange(id: string, toStage: Stage) {
     const lead = leads.find((l) => l.id === id);
-    if (!lead) return;
+    if (!lead || lead.stage === toStage) return;
     setPendingStage({ id, from: lead.stage, to: toStage });
   }
 
@@ -546,34 +393,47 @@ function LeadsPageContent() {
     const prevLead = leads.find((l) => l.id === id);
     if (!prevLead || prevLead.stage === newStage) return;
 
-    if (newStage === "Visa Process" || (newStage as string) === "Visa Success" || (newStage as string) === "Confirmed") {
+    if (getStageTransitionSteps(prevLead, prevLead.stage, newStage).length > 0) {
       handleStageChange(id, newStage);
       return;
     }
 
-    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage: newStage } : l)));
-    setEditingLead((prev) => (prev?.id === id ? { ...prev, stage: newStage } : prev));
+    const optimisticRegValue =
+      normalizeStage(newStage) === "Registration" &&
+      normalizeStage(prevLead.stage) !== "Registration" &&
+      (!prevLead.value || prevLead.value <= 0)
+        ? { value: DEFAULT_REGISTRATION_SALE }
+        : {};
+
+    setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage: newStage, ...optimisticRegValue } : l)));
+    setEditingLead((prev) => (prev?.id === id ? { ...prev, stage: newStage, ...optimisticRegValue } : prev));
 
     const res = await fetch(`/api/leads/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ stage: newStage }),
     });
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage: prevLead.stage } : l)));
+      setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, stage: prevLead.stage, value: prevLead.value } : l)));
+      setEditingLead((prev) => (prev?.id === id ? { ...prev, stage: prevLead.stage, value: prevLead.value } : prev));
       setErrorMsg(data.error ?? "Failed to update stage.");
+    } else if (data?.lead) {
+      setLeads((prev) => prev.map((l) => (l.id === id ? { ...l, ...data.lead } : l)));
+      setEditingLead((prev) => (prev?.id === id ? { ...prev, ...data.lead } : prev));
     }
   }
 
-  async function confirmStageChange(revenue?: number) {
+  async function confirmStageChange(saleUpdates: StageSaleUpdates) {
     if (!pendingStage) return;
     setConfirmLoading(true);
-    const payload: { stage: Stage; value?: number } = { stage: pendingStage.to };
-    if ((pendingStage.to === "Visa Process" || (pendingStage.to as string) === "Visa Success" || (pendingStage.to as string) === "Confirmed") && typeof revenue === "number") {
-      payload.value = revenue;
-    }
-    const res = await fetch(`/api/leads/${pendingStage.id}`, {
+    const payload: { stage: Stage } & StageSaleUpdates = {
+      stage: pendingStage.to,
+      ...saleUpdates,
+    };
+    const targetId = pendingStage.id;
+    const targetTo = pendingStage.to;
+    const res = await fetch(`/api/leads/${targetId}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
@@ -581,18 +441,11 @@ function LeadsPageContent() {
     setConfirmLoading(false);
     setPendingStage(null);
     if (res.ok) {
-      setLeads((p) =>
-        p.map((l) =>
-          l.id === pendingStage.id
-            ? { ...l, stage: pendingStage.to, ...(payload.value !== undefined ? { value: payload.value } : {}) }
-            : l
-        )
-      );
-      setEditingLead((p) =>
-        p?.id === pendingStage.id
-          ? { ...p, stage: pendingStage.to, ...(payload.value !== undefined ? { value: payload.value } : {}) }
-          : p
-      );
+      const updatedPatch = data?.lead
+        ? data.lead
+        : { stage: targetTo, ...saleUpdates };
+      setLeads((p) => p.map((l) => (l.id === targetId ? { ...l, ...updatedPatch } : l)));
+      setEditingLead((p) => (p?.id === targetId ? { ...p, ...updatedPatch } : p));
     } else {
       setErrorMsg(data.error ?? "Cannot move to that stage.");
     }
@@ -625,7 +478,7 @@ function LeadsPageContent() {
     }
   }
 
-  async function handleUpdateDeal(id: string, data: LeadUpdate) {
+  async function handleUpdateDeal(id: string, data: Partial<LeadUpdate>) {
     const res = await fetch(`/api/leads/${id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
     });
@@ -699,7 +552,8 @@ function LeadsPageContent() {
         l.channel === channelFilter ||
         (channelFilter === "Facebook" && (l.channel === "Facebook" || normPlat === "fb" || normPlat.includes("face"))) ||
         (channelFilter === "Instagram" && (l.channel === "Instagram" || normPlat === "ig" || normPlat.includes("insta"))) ||
-        (channelFilter === "Meta Ads" && (l.channel === "Meta Ads" || normPlat === "fb" || normPlat === "ig"));
+        (channelFilter === "Meta Ads" && (l.channel === "Meta Ads" || normPlat === "fb" || normPlat === "ig")) ||
+        (channelFilter === "Website" && isWebsiteLead(l));
 
       // 3. Service Filter
       const activeServices = (l.services && l.services.length > 0 ? l.services : l.serviceType ? [l.serviceType] : [])
@@ -1125,7 +979,7 @@ function LeadsPageContent() {
 
           <div
             ref={kanbanBoardRef}
-            className="flex gap-3 overflow-x-auto pb-6 min-h-[calc(100vh-210px)] items-start w-full pr-2 scroll-smooth"
+            className="flex gap-3 overflow-x-auto pb-6 min-h-[calc(100vh-210px)] items-start w-full pr-2"
           >
           {STAGES.map((stage) => {
             const meta = stageMeta[stage] ?? stageMeta["Initial Contact"];
@@ -1190,6 +1044,7 @@ function LeadsPageContent() {
                   ) : (
                     deals.map((deal) => {
                       const isColored = isColoredCard(deal.color);
+                      const isWebsite = isWebsiteLead(deal);
                       const noteStatus = getNoteStatus(deal.notes, deal.formNotes);
                       const remStatus = getReminderStatus(deal.reminderAt);
                       const locText = deal.city?.trim() || deal.state?.trim() || "";
@@ -1213,7 +1068,7 @@ function LeadsPageContent() {
                             setDraggingId(deal.id);
                           }}
                           onDragEnd={() => { setDraggingId(null); setDragOverStage(null); }}
-                          className={`group relative cursor-pointer rounded-2xl border p-3 transition-all duration-150 hover:-translate-y-0.5 active:cursor-grabbing select-none shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:shadow-md ${cardBg(deal.color)} ${draggingId === deal.id ? "opacity-30 scale-95" : ""}`}
+                          className={`group relative cursor-pointer rounded-2xl border p-3 transition-all duration-150 hover:-translate-y-0.5 active:cursor-grabbing select-none shadow-[0_1px_4px_rgba(0,0,0,0.05)] hover:shadow-md ${cardBg(deal.color, isWebsite)} ${draggingId === deal.id ? "opacity-30 scale-95" : ""}`}
                         >
                           {/* Row 1: Lead Name + Relative Time + Delete */}
                           <div className="flex items-start justify-between gap-1.5">
@@ -1227,11 +1082,19 @@ function LeadsPageContent() {
                                 {formatRelativeTime(deal.createdAt)}
                               </span>
                               <button
+                                type="button"
                                 onClick={(e) => { e.stopPropagation(); requestDelete(deal.id); }}
-                                className={`opacity-0 group-hover:opacity-100 rounded p-0.5 transition-all shrink-0 ${isColored ? "text-white/60 hover:text-white hover:bg-white/20" : "text-zinc-400 hover:text-red-500 hover:bg-red-50"}`}
+                                className={`opacity-0 group-hover:opacity-100 rounded-lg p-1 transition-all shrink-0 cursor-pointer ${isColored ? "text-white/70 hover:text-white hover:bg-white/20" : "text-zinc-400 hover:text-rose-600 hover:bg-rose-50"}`}
                                 title="Delete Lead"
+                                aria-label="Delete Lead"
                               >
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M3 6h18" />
+                                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                                  <line x1="10" y1="11" x2="10" y2="17" />
+                                  <line x1="14" y1="11" x2="14" y2="17" />
+                                </svg>
                               </button>
                             </div>
                           </div>
@@ -1399,6 +1262,18 @@ function LeadsPageContent() {
             );
           })}
         </div>
+        {draggingId && (
+          <DragStageBar
+            visible={true}
+            currentStage={leads.find((l) => l.id === draggingId)?.stage}
+            onDropStage={(stage) => {
+              const id = draggingId;
+              setDraggingId(null);
+              setDragOverStage(null);
+              if (id) handleStageChange(id, stage);
+            }}
+          />
+        )}
       </div>
       ) : (
         /* ── Table / List view ─────────────────────────────────────────────────── */
@@ -1451,6 +1326,7 @@ function LeadsPageContent() {
                 ) : (
                   filteredLeads.map((deal) => {
                     const isColored = isColoredCard(deal.color);
+                    const isWebsite = isWebsiteLead(deal);
                     const noteStatus = getNoteStatus(deal.notes, deal.formNotes);
                     const remStatus = getReminderStatus(deal.reminderAt);
                     const locText = deal.city?.trim() || deal.state?.trim() || "";
@@ -1463,7 +1339,7 @@ function LeadsPageContent() {
                       <tr
                         key={deal.id}
                         onClick={() => setEditingLead(deal)}
-                        className={`transition-colors cursor-pointer group ${tableRowBg(deal.color)}`}
+                        className={`transition-colors cursor-pointer group ${tableRowBg(deal.color, isWebsite)}`}
                       >
                         {/* Lead Name with avatar and contact number right below name */}
                         <td className="px-5 py-3.5">
@@ -1725,17 +1601,21 @@ function LeadsPageContent() {
         <AddDealModal stage={modalStage} onClose={() => setModalStage(null)} onSubmit={handleAddDeal} />
       )}
 
-      {pendingStage && (
-        <ConfirmStageModal
-          leadName={leads.find((l) => l.id === pendingStage.id)?.name ?? ""}
-          from={pendingStage.from}
-          to={pendingStage.to}
-          initialValue={leads.find((l) => l.id === pendingStage.id)?.value}
-          loading={confirmLoading}
-          onConfirm={(revenue) => confirmStageChange(revenue)}
-          onCancel={() => setPendingStage(null)}
-        />
-      )}
+      {pendingStage && (() => {
+        const targetLead = leads.find((l) => l.id === pendingStage.id);
+        if (!targetLead) return null;
+        return (
+          <ConfirmStageModal
+            lead={targetLead}
+            from={pendingStage.from}
+            to={pendingStage.to}
+            loading={confirmLoading}
+            onDocUploaded={(docPatch) => patchLead(targetLead.id, docPatch)}
+            onConfirm={confirmStageChange}
+            onCancel={() => setPendingStage(null)}
+          />
+        );
+      })()}
 
       {errorMsg && <ErrorModal message={errorMsg} onClose={() => setErrorMsg(null)} />}
 
@@ -1818,106 +1698,6 @@ function ErrorModal({ message, onClose }: { message: string; onClose: () => void
   );
 }
 
-// ── Confirm Stage Modal ────────────────────────────────────────────────────────
-function ConfirmStageModal({
-  leadName, from, to, initialValue = 0, loading, onConfirm, onCancel,
-}: {
-  leadName: string; from: Stage; to: Stage; initialValue?: number; loading: boolean;
-  onConfirm: (revenue?: number) => void; onCancel: () => void;
-}) {
-  useBodyScrollLock();
-  const [revenue, setRevenue] = useState<number | "">(initialValue > 0 ? initialValue : "");
-  const isConfirmed = to === "Visa Process" || (to as string) === "Visa Success" || (to as string) === "Confirmed";
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4 overscroll-contain"
-      onClick={onCancel}
-      onWheel={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
-    >
-      <div className="w-full max-w-sm rounded-2xl bg-white shadow-2xl ring-1 ring-zinc-200" onClick={(e) => e.stopPropagation()}>
-        <div className="px-5 pt-5 pb-4">
-          <div className={`flex h-10 w-10 items-center justify-center rounded-full mb-3 ${isConfirmed ? "bg-emerald-100 text-emerald-600" : "bg-amber-100 text-amber-600"}`}>
-            {isConfirmed ? (
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 9v4M12 17h.01"/>
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            )}
-          </div>
-          <h3 className="text-base font-bold text-zinc-900 mb-1">
-            {isConfirmed ? "Deal Confirmed!" : "Move to next stage?"}
-          </h3>
-          <p className="text-sm text-zinc-500">
-            {isConfirmed ? (
-              <>
-                Advance <span className="font-semibold text-zinc-800">{leadName}</span> to{" "}
-                <span className="font-semibold text-emerald-600">Confirmed</span>. Enter the confirmed revenue for this deal below:
-              </>
-            ) : (
-              <>
-                This will advance <span className="font-semibold text-zinc-800">{leadName}</span> from{" "}
-                <span className="font-semibold text-zinc-800">{from}</span> →{" "}
-                <span className="font-semibold text-emerald-600">{to}</span>.
-              </>
-            )}
-          </p>
-
-          {isConfirmed && (
-            <div className="mt-4">
-              <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                Deal Revenue (₹)
-              </label>
-              <div className="relative flex items-center rounded-xl border border-zinc-300 bg-zinc-50 px-3.5 py-2.5 focus-within:border-emerald-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-emerald-100 transition-all">
-                <span className="text-base font-bold text-zinc-400 mr-2 select-none">₹</span>
-                <input
-                  type="number"
-                  min="0"
-                  autoFocus
-                  value={revenue}
-                  onChange={(e) => setRevenue(e.target.value === "" ? "" : Number(e.target.value))}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !loading) {
-                      e.preventDefault();
-                      onConfirm(revenue === "" ? 0 : Number(revenue));
-                    }
-                  }}
-                  placeholder="e.g. 50000"
-                  className="w-full bg-transparent text-base font-bold text-zinc-900 outline-none placeholder:text-zinc-400 [appearance:textfield]"
-                />
-              </div>
-              {typeof revenue === "number" && revenue > 0 && (
-                <p className="mt-1.5 text-xs font-semibold text-emerald-600">
-                  ₹{revenue.toLocaleString("en-IN")}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="flex gap-2 px-5 pb-5">
-          <button onClick={onCancel} className="flex-1 rounded-xl border border-zinc-200 py-2.5 text-sm font-semibold text-zinc-600 hover:bg-zinc-50 transition-colors">
-            Cancel
-          </button>
-          <button
-            onClick={() => onConfirm(isConfirmed ? (revenue === "" ? 0 : Number(revenue)) : undefined)}
-            disabled={loading}
-            className={`flex-1 rounded-xl py-2.5 text-sm font-semibold text-white transition-colors disabled:opacity-60 ${
-              isConfirmed ? "bg-emerald-600 hover:bg-emerald-700" : "bg-zinc-900 hover:bg-zinc-800"
-            }`}
-          >
-            {loading ? "Moving…" : isConfirmed ? "Confirm Deal" : "Confirm"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Add Deal Modal ─────────────────────────────────────────────────────────────
 function AddDealModal({
   stage, onClose, onSubmit,
@@ -1932,7 +1712,9 @@ function AddDealModal({
   const [channel, setChannel] = useState<Channel>(CHANNELS[0]);
   const [phone, setPhone] = useState("");
   const [stageVal, setStageVal] = useState<Stage>(stage);
-  const [value, setValue] = useState<number | "">("");
+  const [value, setValue] = useState<number | "">(
+    normalizeStage(stage) === "Registration" ? DEFAULT_REGISTRATION_SALE : ""
+  );
   const [selectedServices, setSelectedServices] = useState<string[]>(["Domestic Tours"]);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -1952,7 +1734,17 @@ function AddDealModal({
       setError("Phone number must be exactly 10 digits.");
       return;
     }
+    if (isPaymentSaleStage(stageVal) && (value === "" || Number(value) < 0)) {
+      setError(`Please enter the sale amount for ${stageVal}.`);
+      return;
+    }
     setLoading(true);
+    const resolvedVal =
+      typeof value === "number" && value >= 0
+        ? value
+        : normalizeStage(stageVal) === "Registration"
+        ? DEFAULT_REGISTRATION_SALE
+        : 0;
     const result = await onSubmit({
       name,
       channel,
@@ -1960,7 +1752,7 @@ function AddDealModal({
       phone: cleanPhone,
       services: selectedServices,
       notes,
-      value: typeof value === "number" && value >= 0 ? value : 0,
+      value: resolvedVal,
     });
     setLoading(false);
     if (result.error) setError(result.error);
@@ -2042,25 +1834,38 @@ function AddDealModal({
             </div>
             <div>
               <label className="block text-xs font-semibold text-zinc-500 uppercase tracking-wide">STAGE</label>
-              <select value={stageVal} onChange={(e) => setStageVal(e.target.value as Stage)} className={inputCls}>
+              <select
+                value={stageVal}
+                onChange={(e) => {
+                  const next = e.target.value as Stage;
+                  setStageVal(next);
+                  if (normalizeStage(next) === "Registration" && (value === "" || value === 0)) {
+                    setValue(DEFAULT_REGISTRATION_SALE);
+                  } else if (isPaymentSaleStage(next) && value === DEFAULT_REGISTRATION_SALE) {
+                    setValue("");
+                  }
+                }}
+                className={inputCls}
+              >
                 {STAGES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
           </div>
 
-          {(stageVal === "Visa Process" || (stageVal as string) === "Visa Success" || (stageVal as string) === "Confirmed") && (
+          {stageRequiresSaleInput(stageVal) && (
             <div>
               <label className="block text-xs font-semibold text-emerald-700 uppercase tracking-wide">
-                DEAL REVENUE (₹)
+                {isPaymentSaleStage(stageVal) ? "SALE AMOUNT (₹) *" : "DEAL REVENUE (₹)"}
               </label>
               <div className="relative flex items-center">
                 <span className="absolute left-3 text-xs font-bold text-zinc-400 select-none">₹</span>
                 <input
                   type="number"
                   min="0"
+                  required={isPaymentSaleStage(stageVal)}
                   value={value}
                   onChange={(e) => setValue(e.target.value === "" ? "" : Number(e.target.value))}
-                  placeholder="e.g. 50000"
+                  placeholder={isPaymentSaleStage(stageVal) ? "Enter sale amount" : "e.g. 50000"}
                   className={`${inputCls} pl-6 font-bold text-zinc-900`}
                 />
               </div>
