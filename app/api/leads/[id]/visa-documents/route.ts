@@ -27,21 +27,29 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  const document = await uploadLeadFile({
-    file,
-    folder: `leads/${id}`,
-    prefix: "visa-doc",
-  });
+  try {
+    const document = await uploadLeadFile({
+      file,
+      folder: `leads/${id}`,
+      prefix: "visa-doc",
+    });
 
-  lead.visaDocuments = [...(lead.visaDocuments ?? []), document];
-  await lead.save();
+    lead.visaDocuments = [...(lead.visaDocuments ?? []), document];
+    await lead.save();
 
-  // Sync to student's process page
-  await syncLeadToWebsiteProcess(lead).catch((err) =>
-    console.error("[website-sync] Error syncing visa documents:", err)
-  );
+    // Sync to student's process page
+    await syncLeadToWebsiteProcess(lead).catch((err) =>
+      console.error("[website-sync] Error syncing visa documents:", err)
+    );
 
-  return NextResponse.json({ document });
+    return NextResponse.json({ document });
+  } catch (err: any) {
+    console.error("[visa-documents upload error]:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to upload visa document." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(request: NextRequest, ctx: Ctx) {

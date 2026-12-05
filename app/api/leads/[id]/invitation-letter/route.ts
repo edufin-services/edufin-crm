@@ -27,26 +27,34 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  // Delete old file if exists
-  if (lead.invitationLetter?.url) {
-    await deleteLeadFile(lead.invitationLetter.url);
+  try {
+    // Delete old file if exists
+    if (lead.invitationLetter?.url) {
+      await deleteLeadFile(lead.invitationLetter.url);
+    }
+
+    const invitationLetter = await uploadLeadFile({
+      file,
+      folder: `leads/${id}`,
+      prefix: "invitation",
+    });
+
+    lead.invitationLetter = invitationLetter;
+    await lead.save();
+
+    // Sync to student's process page
+    await syncLeadToWebsiteProcess(lead).catch((err) =>
+      console.error("[website-sync] Error syncing invitation letter:", err)
+    );
+
+    return NextResponse.json({ invitationLetter });
+  } catch (err: any) {
+    console.error("[invitation-letter upload error]:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to upload invitation letter." },
+      { status: 500 }
+    );
   }
-
-  const invitationLetter = await uploadLeadFile({
-    file,
-    folder: `leads/${id}`,
-    prefix: "invitation",
-  });
-
-  lead.invitationLetter = invitationLetter;
-  await lead.save();
-
-  // Sync to student's process page
-  await syncLeadToWebsiteProcess(lead).catch((err) =>
-    console.error("[website-sync] Error syncing invitation letter:", err)
-  );
-
-  return NextResponse.json({ invitationLetter });
 }
 
 export async function DELETE(_request: NextRequest, ctx: Ctx) {

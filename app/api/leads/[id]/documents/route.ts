@@ -32,20 +32,28 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  const doc = await uploadLeadFile({
-    file,
-    folder: `leads/${id}`,
-    prefix: "doc",
-  });
+  try {
+    const doc = await uploadLeadFile({
+      file,
+      folder: `leads/${id}`,
+      prefix: "doc",
+    });
 
-  lead.documents = [...docs, doc];
-  await lead.save();
+    lead.documents = [...docs, doc];
+    await lead.save();
 
-  await syncLeadToWebsiteProcess(lead).catch((err) =>
-    console.error("[website-sync] Error syncing generic document:", err)
-  );
+    await syncLeadToWebsiteProcess(lead).catch((err) =>
+      console.error("[website-sync] Error syncing generic document:", err)
+    );
 
-  return NextResponse.json({ document: doc });
+    return NextResponse.json({ document: doc });
+  } catch (err: any) {
+    console.error("[documents upload error]:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to upload document." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(request: NextRequest, ctx: Ctx) {

@@ -27,21 +27,29 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  const invoice = await uploadLeadFile({
-    file,
-    folder: `leads/${id}`,
-    prefix: "invoice",
-  });
+  try {
+    const invoice = await uploadLeadFile({
+      file,
+      folder: `leads/${id}`,
+      prefix: "invoice",
+    });
 
-  lead.invoices = [...(lead.invoices ?? []), invoice];
-  await lead.save();
+    lead.invoices = [...(lead.invoices ?? []), invoice];
+    await lead.save();
 
-  // Sync to student's process page
-  await syncLeadToWebsiteProcess(lead).catch((err) =>
-    console.error("[website-sync] Error syncing invoices:", err)
-  );
+    // Sync to student's process page
+    await syncLeadToWebsiteProcess(lead).catch((err) =>
+      console.error("[website-sync] Error syncing invoices:", err)
+    );
 
-  return NextResponse.json({ invoice });
+    return NextResponse.json({ invoice });
+  } catch (err: any) {
+    console.error("[invoices upload error]:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to upload invoice." },
+      { status: 500 }
+    );
+  }
 }
 
 export async function DELETE(request: NextRequest, ctx: Ctx) {

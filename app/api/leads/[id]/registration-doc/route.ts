@@ -27,24 +27,32 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  if (lead.registrationDoc?.url) {
-    await deleteLeadFile(lead.registrationDoc.url);
+  try {
+    if (lead.registrationDoc?.url) {
+      await deleteLeadFile(lead.registrationDoc.url);
+    }
+
+    const registrationDoc = await uploadLeadFile({
+      file,
+      folder: `leads/${id}`,
+      prefix: "registration",
+    });
+
+    lead.registrationDoc = registrationDoc;
+    await lead.save();
+
+    await syncLeadToWebsiteProcess(lead).catch((err) =>
+      console.error("[website-sync] Error syncing registration document:", err)
+    );
+
+    return NextResponse.json({ registrationDoc });
+  } catch (err: any) {
+    console.error("[registration-doc upload error]:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to upload registration document." },
+      { status: 500 }
+    );
   }
-
-  const registrationDoc = await uploadLeadFile({
-    file,
-    folder: `leads/${id}`,
-    prefix: "registration",
-  });
-
-  lead.registrationDoc = registrationDoc;
-  await lead.save();
-
-  await syncLeadToWebsiteProcess(lead).catch((err) =>
-    console.error("[website-sync] Error syncing registration document:", err)
-  );
-
-  return NextResponse.json({ registrationDoc });
 }
 
 export async function DELETE(_request: NextRequest, ctx: Ctx) {

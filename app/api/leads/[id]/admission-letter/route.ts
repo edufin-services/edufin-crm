@@ -27,26 +27,34 @@ export async function POST(request: NextRequest, ctx: Ctx) {
   const file = formData.get("file") as File | null;
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
 
-  // Delete old admission letter file if exists
-  if (lead.admissionLetter?.url) {
-    await deleteLeadFile(lead.admissionLetter.url);
+  try {
+    // Delete old admission letter file if exists
+    if (lead.admissionLetter?.url) {
+      await deleteLeadFile(lead.admissionLetter.url);
+    }
+
+    const admissionLetter = await uploadLeadFile({
+      file,
+      folder: `leads/${id}`,
+      prefix: "admission",
+    });
+
+    lead.admissionLetter = admissionLetter;
+    await lead.save();
+
+    // Sync to student's process page
+    await syncLeadToWebsiteProcess(lead).catch((err) =>
+      console.error("[website-sync] Error syncing admission letter:", err)
+    );
+
+    return NextResponse.json({ admissionLetter });
+  } catch (err: any) {
+    console.error("[admission-letter upload error]:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to upload admission letter." },
+      { status: 500 }
+    );
   }
-
-  const admissionLetter = await uploadLeadFile({
-    file,
-    folder: `leads/${id}`,
-    prefix: "admission",
-  });
-
-  lead.admissionLetter = admissionLetter;
-  await lead.save();
-
-  // Sync to student's process page
-  await syncLeadToWebsiteProcess(lead).catch((err) =>
-    console.error("[website-sync] Error syncing admission letter:", err)
-  );
-
-  return NextResponse.json({ admissionLetter });
 }
 
 export async function DELETE(_request: NextRequest, ctx: Ctx) {
