@@ -383,11 +383,23 @@ function DocVerificationBlock({
   );
 }
 
+function getLeadFileViewUrl(leadId: string | undefined, doc: LeadDocument): string {
+  if (!leadId) return doc.url;
+  const params = new URLSearchParams();
+  if (doc.url) params.set("url", doc.url);
+  if (doc.docKey) params.set("docKey", doc.docKey);
+  if (typeof doc.stepIndex === "number") params.set("stepIndex", String(doc.stepIndex));
+  if (doc.docName) params.set("docName", doc.docName);
+  if (doc.name) params.set("name", doc.name);
+  return `/api/leads/${encodeURIComponent(leadId)}/view-file?${params.toString()}`;
+}
+
 // ── Single-doc upload row ────────────────────────────────────────────────────
 
 function SingleDocRow({
-  label, doc, uploading, inputRef, onUpload, onDelete, required, reviewingKey, onReview,
+  leadId, label, doc, uploading, inputRef, onUpload, onDelete, required, reviewingKey, onReview,
 }: {
+  leadId?: string;
   label: string; doc: LeadDocument | null | undefined; uploading: boolean;
   inputRef: React.RefObject<HTMLInputElement | null>; onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onDelete: () => void; required?: boolean;
@@ -411,7 +423,7 @@ function SingleDocRow({
               )}
               <div className="flex items-center justify-between gap-2 w-full">
                 <a
-                  href={doc.url}
+                  href={getLeadFileViewUrl(leadId, doc)}
                   target="_blank"
                   rel="noreferrer"
                   className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl border transition-colors truncate max-w-[200px] ${
@@ -452,8 +464,9 @@ function SingleDocRow({
 // ── Array-doc upload row ──────────────────────────────────────────────────────
 
 function ArrayDocRow({
-  label, docs, uploading, inputRef, onUpload, onDelete, required, reviewingKey, onReview,
+  leadId, label, docs, uploading, inputRef, onUpload, onDelete, required, reviewingKey, onReview,
 }: {
+  leadId?: string;
   label: string; docs: LeadDocument[]; uploading: boolean;
   inputRef: React.RefObject<HTMLInputElement | null>; onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onDelete: (url: string) => void; required?: boolean;
@@ -497,7 +510,7 @@ function ArrayDocRow({
                 )}
                 <div className="flex items-center justify-between gap-2">
                   <a
-                    href={doc.url}
+                    href={getLeadFileViewUrl(leadId, doc)}
                     target="_blank"
                     rel="noreferrer"
                     className={`inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-xl border transition-colors truncate max-w-[200px] ${
@@ -2090,15 +2103,15 @@ export default function LeadDrawer({
                   ) : undefined
                 }
               />
-              <SingleDocRow label="Upload Proposal Documents" doc={proposalDoc} uploading={uploadingProposal} inputRef={proposalDocRef} onUpload={handleUploadProposal} onDelete={handleDeleteProposal} />
-              <SingleDocRow label="Upload Registration Invoice" doc={registrationDoc} uploading={uploadingRegistration} inputRef={registrationDocRef} onUpload={handleUploadRegistration} onDelete={handleDeleteRegistration} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("registrationDoc", doc, st, reason)} />
-              <SingleDocRow label="Admission Letter/Offer Letter Upload" doc={admissionLetter} uploading={uploadingLetter} inputRef={letterInputRef} onUpload={handleUploadLetter} onDelete={handleDeleteLetter} />
-              <ArrayDocRow label="2nd Payment invoice Upload" docs={invoices} uploading={uploadingInvoice} inputRef={invoiceInputRef} onUpload={handleUploadInvoice} onDelete={handleDeleteInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("invoices", doc, st, reason)} />
-              <ArrayDocRow label="OTC Payment Invoice Upload" docs={otcInvoices} uploading={uploadingOtcInvoice} inputRef={otcInvoiceInputRef} onUpload={handleUploadOtcInvoice} onDelete={handleDeleteOtcInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("otcInvoices", doc, st, reason)} />
-              <SingleDocRow label="Invitation letter upload" doc={invitationLetter} uploading={uploadingInvitationLetter} inputRef={invitationLetterInputRef} onUpload={handleUploadInvitationLetter} onDelete={handleDeleteInvitationLetter} />
-              <ArrayDocRow label="3rd Payment invoice upload" docs={thirdPaymentInvoices} uploading={uploadingThirdPaymentInvoice} inputRef={thirdPaymentInvoiceInputRef} onUpload={handleUploadThirdPaymentInvoice} onDelete={handleDeleteThirdPaymentInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("thirdPaymentInvoices", doc, st, reason)} />
-              <ArrayDocRow label="Visa upload" docs={visaDocuments} uploading={uploadingVisaDoc} inputRef={visaDocInputRef} onUpload={handleUploadVisaDoc} onDelete={handleDeleteVisaDoc} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("visaDocuments", doc, st, reason)} />
-              <ArrayDocRow label="General Documents" docs={documents} uploading={uploadingDoc} inputRef={docInputRef} onUpload={handleUploadDoc} onDelete={handleDeleteDoc} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("documents", doc, st, reason)} />
+              <SingleDocRow leadId={lead?.id} label="Upload Proposal Documents" doc={proposalDoc} uploading={uploadingProposal} inputRef={proposalDocRef} onUpload={handleUploadProposal} onDelete={handleDeleteProposal} />
+              <SingleDocRow leadId={lead?.id} label="Upload Registration Invoice" doc={registrationDoc} uploading={uploadingRegistration} inputRef={registrationDocRef} onUpload={handleUploadRegistration} onDelete={handleDeleteRegistration} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("registrationDoc", doc, st, reason)} />
+              <SingleDocRow leadId={lead?.id} label="Admission Letter/Offer Letter Upload" doc={admissionLetter} uploading={uploadingLetter} inputRef={letterInputRef} onUpload={handleUploadLetter} onDelete={handleDeleteLetter} />
+              <ArrayDocRow leadId={lead?.id} label="2nd Payment invoice Upload" docs={invoices} uploading={uploadingInvoice} inputRef={invoiceInputRef} onUpload={handleUploadInvoice} onDelete={handleDeleteInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("invoices", doc, st, reason)} />
+              <ArrayDocRow leadId={lead?.id} label="OTC Payment Invoice Upload" docs={otcInvoices} uploading={uploadingOtcInvoice} inputRef={otcInvoiceInputRef} onUpload={handleUploadOtcInvoice} onDelete={handleDeleteOtcInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("otcInvoices", doc, st, reason)} />
+              <SingleDocRow leadId={lead?.id} label="Invitation letter upload" doc={invitationLetter} uploading={uploadingInvitationLetter} inputRef={invitationLetterInputRef} onUpload={handleUploadInvitationLetter} onDelete={handleDeleteInvitationLetter} />
+              <ArrayDocRow leadId={lead?.id} label="3rd Payment invoice upload" docs={thirdPaymentInvoices} uploading={uploadingThirdPaymentInvoice} inputRef={thirdPaymentInvoiceInputRef} onUpload={handleUploadThirdPaymentInvoice} onDelete={handleDeleteThirdPaymentInvoice} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("thirdPaymentInvoices", doc, st, reason)} />
+              <ArrayDocRow leadId={lead?.id} label="Visa upload" docs={visaDocuments} uploading={uploadingVisaDoc} inputRef={visaDocInputRef} onUpload={handleUploadVisaDoc} onDelete={handleDeleteVisaDoc} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("visaDocuments", doc, st, reason)} />
+              <ArrayDocRow leadId={lead?.id} label="General Documents" docs={documents} uploading={uploadingDoc} inputRef={docInputRef} onUpload={handleUploadDoc} onDelete={handleDeleteDoc} reviewingKey={reviewingDocKey} onReview={(doc, st, reason) => handleReviewWebsiteDoc("documents", doc, st, reason)} />
             </div>
           )}
 
@@ -2203,7 +2216,7 @@ export default function LeadDrawer({
                             {doc.label && (
                               <p className="text-[11px] font-extrabold text-zinc-800 truncate">{doc.label}</p>
                             )}
-                            <a href={doc.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-brand-600 hover:underline">{doc.name}</a>
+                            <a href={getLeadFileViewUrl(lead?.id, doc)} target="_blank" rel="noreferrer" className="block truncate text-xs text-brand-600 hover:underline">{doc.name}</a>
                           </div>
                           <span className="shrink-0 text-[10px] text-zinc-400">{formatRelativeTime(doc.uploadedAt)}</span>
                           <button type="button" onClick={() => handleDeleteDoc(doc.url)} className="shrink-0 text-zinc-300 hover:text-red-500">

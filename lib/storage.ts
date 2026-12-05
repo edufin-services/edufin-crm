@@ -1,10 +1,58 @@
 import { mkdir, unlink, writeFile } from "fs/promises";
 import path from "path";
+import { dbConnect } from "@/lib/mongoose";
 
 const WEBSITE_URL = (process.env.WEBSITE_URL || "https://edufinservices.com").replace(/\/+$/, "");
 const STORAGE_UPLOAD_URL =
   process.env.STORAGE_UPLOAD_URL || `${WEBSITE_URL}/api/storage/upload`;
 const STORAGE_SECRET_KEY = process.env.STORAGE_SECRET_KEY || "edufin_storage_secret_2026";
+const MAX_MONGO_BYTES = 14 * 1024 * 1024;
+
+async function persistFileToMongo(params: {
+  relativeUrl: string;
+  folder: string;
+  fileName: string;
+  mimeType: string;
+  buffer: Buffer;
+}) {
+  if (params.buffer.length > MAX_MONGO_BYTES) return;
+  try {
+    const conn = await dbConnect();
+    const db = conn.connection.getClient().db("edufin");
+    await db.collection("stored_files").updateOne(
+      { relativeUrl: params.relativeUrl },
+      {
+        $set: {
+          relativeUrl: params.relativeUrl,
+          folder: params.folder,
+          fileName: params.fileName,
+          safeFileName: path.posix.basename(params.relativeUrl),
+          mimeType: params.mimeType,
+          size: params.buffer.length,
+          data: params.buffer,
+          uploadedAt: new Date(),
+        },
+      },
+      { upsert: true }
+    );
+  } catch (err) {
+    console.warn("[Storage] MongoDB backup write failed:", err);
+  }
+}
+
+async function deleteFileFromMongo(fileUrl: string) {
+  try {
+    const pathname = fileUrl.startsWith("http")
+      ? new URL(fileUrl).pathname
+      : `/${fileUrl.replace(/^\/+/, "")}`;
+    if (!pathname.startsWith("/uploads/")) return;
+    const conn = await dbConnect();
+    const db = conn.connection.getClient().db("edufin");
+    await db.collection("stored_files").deleteOne({ relativeUrl: pathname });
+  } catch (err) {
+    console.warn("[Storage] MongoDB delete failed:", err);
+  }
+}
 
 export async function uploadLeadFile({
   file,
@@ -17,15 +65,15 @@ export async function uploadLeadFile({
 }): Promise<{ name: string; url: string; uploadedAt: string }> {
   const uploadedAt = new Date().toISOString();
   const fileBuffer = Buffer.from(await file.arrayBuffer());
+  const mimeType = file.type || "application/octet-stream";
+  const cleanFolder = folder.replace(/[^a-zA-Z0-9_\-\/]/g, "").replace(/\.\./g, "");
   let remoteErrorMsg = "";
 
   // 1. Try remote Hostinger storage API (configured or default edufinservices.com endpoint)
   if (STORAGE_UPLOAD_URL) {
     try {
       const formData = new FormData();
-      const blob = new Blob([fileBuffer], {
-        type: file.type || "application/octet-stream",
-      });
+      const blob = new Blob([fileBuffer], { type: mimeType });
       formData.append("file", blob, file.name);
       formData.append("folder", folder);
       formData.append("secret", STORAGE_SECRET_KEY);
@@ -44,6 +92,18 @@ export async function uploadLeadFile({
           const fullUrl = data.url.startsWith("http")
             ? data.url
             : `${WEBSITE_URL}/${data.url.replace(/^\/+/, "")}`;
+          if (!data.storedInDb) {
+            const relPath = data.url.startsWith("http")
+              ? new URL(data.url).pathname
+              : `/${data.url.replace(/^\/+/, "")}`;
+            await persistFileToMongo({
+              relativeUrl: relPath,
+              folder: cleanFolder,
+              fileName: file.name,
+              mimeType,
+              buffer: fileBuffer,
+            });
+          }
           return {
             name: file.name,
             url: fullUrl,
@@ -62,31 +122,47 @@ export async function uploadLeadFile({
     }
   }
 
-  // 2. Fallback to local storage (only writable in local dev or persistent servers, not Vercel)
+  // 2. Fallback to local storage + MongoDB stored_files
+  const safeName = `${prefix}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+  const relUrl = `/uploads/${cleanFolder}/${safeName}`.replace(/\/+/g, "/");
+  let savedLocally = false;
+
   try {
-    const safeName = `${prefix}-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const cleanFolder = folder.replace(/[^a-zA-Z0-9_\-\/]/g, "").replace(/\.\./g, "");
     const dir = path.join(process.cwd(), "public", "uploads", cleanFolder);
     await mkdir(dir, { recursive: true });
     await writeFile(path.join(dir, safeName), fileBuffer);
+    savedLocally = true;
+  } catch (err: any) {
+    console.warn("[Storage] Local file save failed:", err);
+  }
 
+  await persistFileToMongo({
+    relativeUrl: relUrl,
+    folder: cleanFolder,
+    fileName: file.name,
+    mimeType,
+    buffer: fileBuffer,
+  });
+
+  if (savedLocally || fileBuffer.length <= MAX_MONGO_BYTES) {
     return {
       name: file.name,
-      url: `/uploads/${cleanFolder}/${safeName}`.replace(/\/+/g, "/"),
+      url: relUrl,
       uploadedAt,
     };
-  } catch (err: any) {
-    console.error("[Storage] Local file save failed:", err);
-    throw new Error(
-      remoteErrorMsg
-        ? `File upload failed (${remoteErrorMsg}).`
-        : "File upload failed. Check STORAGE_UPLOAD_URL and STORAGE_SECRET_KEY."
-    );
   }
+
+  throw new Error(
+    remoteErrorMsg
+      ? `File upload failed (${remoteErrorMsg}).`
+      : "File upload failed. Check STORAGE_UPLOAD_URL and STORAGE_SECRET_KEY."
+  );
 }
 
 export async function deleteLeadFile(fileUrl?: string | null): Promise<void> {
   if (!fileUrl) return;
+
+  await deleteFileFromMongo(fileUrl);
 
   // If remote URL, try calling remote delete
   if (STORAGE_UPLOAD_URL && fileUrl.startsWith("http")) {
