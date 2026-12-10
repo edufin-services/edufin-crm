@@ -975,7 +975,7 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
                               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                             </button>
 
-                            {nextStage && nextStage !== "Trash" ? (
+                            {nextStage && nextStage !== "Trash" && nextStage !== "2027" && stage !== "2027" ? (
                               <button
                                 onClick={(e) => { e.stopPropagation(); triggerStageChange(deal.id, nextStage); }}
                                 className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-extrabold transition-all shadow-xs hover:shadow-md bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -988,6 +988,10 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
                               <span className="flex items-center gap-1.5 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-700">
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round"/></svg>
                                 Won
+                              </span>
+                            ) : stage === "2027" ? (
+                              <span className="flex items-center gap-1 rounded-xl bg-indigo-50 border border-indigo-200 px-2.5 py-1 text-xs font-bold text-indigo-700">
+                                2027 Intake
                               </span>
                             ) : stage === "Trash" ? (
                               <button

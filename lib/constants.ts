@@ -29,6 +29,7 @@ export const PIPELINE_STAGES = [
 
 export const STAGES = [
   ...PIPELINE_STAGES,
+  "2027",
   "Trash",
 ] as const;
 export type Stage = (typeof STAGES)[number];
@@ -68,6 +69,7 @@ export function normalizeStage(stage: string | null | undefined): Stage {
   if (lower === "invitation") return "Invitation";
   if (lower === "3rd payment" || lower === "third payment" || lower === "fee deposit") return "3rd Payment";
   if (lower === "visa process" || lower === "visa success" || lower === "confirmed" || lower === "visa" || lower === "vfs") return "Visa Process";
+  if (lower === "2027" || lower === "2027 leads" || lower === "intake 2027") return "2027";
   if (lower === "trash" || lower === "closed") return "Trash";
 
   const match = STAGES.find((s) => s.toLowerCase() === lower);
@@ -88,6 +90,7 @@ export const STAGE_LABELS: Record<Stage, string> = {
   "Invitation": "INVITATION",
   "3rd Payment": "3RD PAYMENT",
   "Visa Process": "VISA PROCESS",
+  "2027": "2027",
   "Trash": "TRASH",
 };
 
@@ -188,6 +191,14 @@ export const STAGE_META: Record<Stage, StageMetaConfig> = {
     text: "text-sky-600",
     border: "border-sky-400",
     lineColor: "bg-sky-400",
+  },
+  "2027": {
+    dot: "bg-indigo-500",
+    bar: "bg-indigo-500",
+    badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
+    text: "text-indigo-600",
+    border: "border-indigo-400",
+    lineColor: "bg-indigo-400",
   },
   "Trash": {
     dot: "bg-rose-500",

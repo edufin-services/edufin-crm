@@ -114,6 +114,15 @@ const STAGE_CONFIG: Record<Stage, {
     gradient: "from-emerald-500 to-teal-600",
     textColor: "text-emerald-600",
   },
+  "2027": {
+    label: "2027",
+    desc: "Leads required in 2027",
+    badge: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+    dot: "bg-indigo-500",
+    bar: "bg-indigo-500",
+    gradient: "from-indigo-500 to-blue-600",
+    textColor: "text-indigo-600",
+  },
   Trash: {
     label: "Trash",
     desc: "Deleted enquiries",
@@ -246,7 +255,7 @@ export default function AdminStatsClient({
   const closedCount = stageBreakdown.counts["Cold Stage"] || stageBreakdown.counts["Closed"] || 0;
   const inPipelineCount = filteredLeads.filter((l) => {
     const s = normalizeStage(l.stage);
-    return s !== "Visa Process";
+    return s !== "Visa Process" && s !== "Trash" && s !== "2027";
   }).length;
 
   // Conversion rates
@@ -258,7 +267,7 @@ export default function AdminStatsClient({
   // Financial values
   const totalPipelineValue = filteredLeads.reduce((s, l) => s + (l.value || 0), 0);
   const activePipelineValue = Object.entries(stageBreakdown.values)
-    .filter(([stg]) => stg !== "Visa Process")
+    .filter(([stg]) => stg !== "Visa Process" && stg !== "Trash" && stg !== "2027")
     .reduce((sum, [, val]) => sum + val, 0);
   const confirmedValue = (stageBreakdown.values["Visa Process"] || 0) + (stageBreakdown.values["Confirmed"] || 0);
 

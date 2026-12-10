@@ -174,6 +174,14 @@ const STAGE_DETAILS: Record<string, { label: string; desc: string; dot: string; 
     badge: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
     icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><path d="M22 4L12 14.01l-3-3" /></svg>,
   },
+  "2027": {
+    label: "2027",
+    desc: "Leads required in 2027",
+    dot: "bg-indigo-500",
+    bar: "bg-indigo-500",
+    badge: "bg-indigo-50 text-indigo-700 border-indigo-200/80",
+    icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+  },
   // Fallbacks for legacy
   Initial: {
     label: "Initial Contact",
@@ -268,7 +276,7 @@ export default async function DashboardPage() {
   const initialLeads = leads.filter((l) => normalizeStage(l.stage) === "Initial Contact").length;
   const inProgressLeads = leads.filter((l) => {
     const s = normalizeStage(l.stage);
-    return s !== "Visa Process";
+    return s !== "Visa Process" && s !== "Trash" && s !== "2027";
   }).length;
   const connectedLeads = Math.max(0, inProgressLeads - initialLeads);
   const wonCount = leads.filter((l) => normalizeStage(l.stage) === "Visa Process").length;

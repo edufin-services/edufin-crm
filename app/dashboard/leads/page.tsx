@@ -1203,8 +1203,11 @@ function LeadsPageContent() {
 
                             {/* Right: Move next button / Status */}
                             {(() => {
-                              const nextStage = stage === "Visa Process" ? undefined : (STAGES[STAGES.indexOf(stage) + 1] as Stage | undefined);
-                              if (nextStage && nextStage !== "Trash") {
+                              const nextStage =
+                                stage === "Visa Process" || stage === "2027"
+                                  ? undefined
+                                  : (STAGES[STAGES.indexOf(stage) + 1] as Stage | undefined);
+                              if (nextStage && nextStage !== "Trash" && nextStage !== "2027") {
                                 return (
                                   <button
                                     onClick={(e) => { e.stopPropagation(); handleStageChange(deal.id, nextStage); }}
@@ -1221,6 +1224,13 @@ function LeadsPageContent() {
                                   <span className="flex items-center gap-1 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] px-2.5 py-0.5 text-[11px] font-bold text-[#059669] whitespace-nowrap">
                                     <span>✓</span>
                                     <span>Won</span>
+                                  </span>
+                                );
+                              }
+                              if (stage === "2027") {
+                                return (
+                                  <span className="flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 whitespace-nowrap">
+                                    2027 Intake
                                   </span>
                                 );
                               }

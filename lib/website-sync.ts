@@ -34,6 +34,7 @@ export function mapCrmStageToProgressStep(
       return 7;
     case "Visa Process":
       return Array.isArray(lead?.visaDocuments) && lead.visaDocuments.length > 0 ? 8 : 7;
+    case "2027":
     case "Trash":
       return 0;
     default:
@@ -143,7 +144,7 @@ export async function syncLeadToWebsiteProcess(lead: any): Promise<void> {
 
     // Compute progressStep from CRM stage and uploaded milestone docs
     let finalStep =
-      normStage === "Trash"
+      normStage === "Trash" || normStage === "2027"
         ? (existing?.progressStep ?? 0)
         : mapCrmStageToProgressStep(lead.stage, lead);
 

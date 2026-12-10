@@ -954,12 +954,14 @@ export default function LeadDrawer({
   // Stage info
   const normalizedLeadStage = normalizeStage(lead.stage);
   const isTrash = normalizedLeadStage === "Trash";
+  const is2027 = normalizedLeadStage === "2027";
+  const isNonPipeline = isTrash || is2027;
   const pipelineIndex = Math.max(0, PIPELINE_STAGES.indexOf(normalizedLeadStage as any));
-  const nextStage = isTrash || normalizedLeadStage === "Visa Process"
+  const nextStage = isNonPipeline || normalizedLeadStage === "Visa Process"
     ? undefined
     : (PIPELINE_STAGES[pipelineIndex + 1] as Stage | undefined);
-  const isAtFinalStage = normalizedLeadStage === "Visa Process" || isTrash;
-  const progressPct = isTrash ? 0 : Math.round(((pipelineIndex + 1) / PIPELINE_STAGES.length) * 100);
+  const isAtFinalStage = normalizedLeadStage === "Visa Process" || isNonPipeline;
+  const progressPct = isNonPipeline ? 0 : Math.round(((pipelineIndex + 1) / PIPELINE_STAGES.length) * 100);
   const daysActive = Math.floor((Date.now() - new Date(lead.createdAt).getTime()) / (1000 * 60 * 60 * 24));
 
   // ── Upload handlers ─────────────────────────────────────────────────────────
@@ -2144,10 +2146,10 @@ export default function LeadDrawer({
               <div className="px-5 py-3 space-y-2.5">
                 {PIPELINE_STAGES.map((s, i) => (
                   <div key={s} className="flex items-center gap-3">
-                    <div className={`h-2 w-2 rounded-full flex-none ${!isTrash && i <= pipelineIndex ? (stageColor[s] ?? "bg-zinc-400") : "bg-zinc-200"}`} />
-                    <span className={`text-xs flex-1 ${!isTrash && i === pipelineIndex ? "font-semibold text-zinc-900" : !isTrash && i < pipelineIndex ? "text-zinc-500 line-through" : "text-zinc-400"}`}>{s}</span>
-                    {!isTrash && i === pipelineIndex && <span className="text-[10px] font-semibold text-brand-600 bg-brand-50 rounded-full px-2 py-0.5">Current</span>}
-                    {!isTrash && i < pipelineIndex && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-brand-500"><path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                    <div className={`h-2 w-2 rounded-full flex-none ${!isNonPipeline && i <= pipelineIndex ? (stageColor[s] ?? "bg-zinc-400") : "bg-zinc-200"}`} />
+                    <span className={`text-xs flex-1 ${!isNonPipeline && i === pipelineIndex ? "font-semibold text-zinc-900" : !isNonPipeline && i < pipelineIndex ? "text-zinc-500 line-through" : "text-zinc-400"}`}>{s}</span>
+                    {!isNonPipeline && i === pipelineIndex && <span className="text-[10px] font-semibold text-brand-600 bg-brand-50 rounded-full px-2 py-0.5">Current</span>}
+                    {!isNonPipeline && i < pipelineIndex && <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-brand-500"><path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
                   </div>
                 ))}
               </div>

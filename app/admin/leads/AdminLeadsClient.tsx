@@ -1249,7 +1249,7 @@ export default function AdminLeadsClient({
                             </div>
 
                             {/* Stage progression action button */}
-                            {nextStage && nextStage !== "Trash" ? (
+                            {nextStage && nextStage !== "Trash" && nextStage !== "2027" && stage !== "2027" ? (
                               <button
                                 onClick={(e) => { e.stopPropagation(); triggerStageChange(deal.id, nextStage); }}
                                 className="flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition-all active:scale-95 whitespace-nowrap bg-emerald-600 hover:bg-emerald-700"
@@ -1262,6 +1262,10 @@ export default function AdminLeadsClient({
                               <span className="flex items-center gap-1 rounded-lg bg-[#ecfdf5] border border-[#a7f3d0] px-2.5 py-0.5 text-[11px] font-bold text-[#059669] whitespace-nowrap">
                                 <span>✓</span>
                                 <span>Won</span>
+                              </span>
+                            ) : stage === "2027" ? (
+                              <span className="flex items-center gap-1 rounded-lg bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 whitespace-nowrap">
+                                2027 Intake
                               </span>
                             ) : stage === "Trash" ? (
                               <button
