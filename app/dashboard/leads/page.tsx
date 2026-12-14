@@ -682,7 +682,7 @@ function LeadsPageContent() {
 
           {/* New Lead Button */}
           <button
-            onClick={() => setModalStage(STAGES[0])}
+            onClick={() => setModalStage("Initial Contact")}
             className="flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-600/20 active:scale-95 transition-all"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14M5 12h14" strokeLinecap="round"/></svg>

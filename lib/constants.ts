@@ -28,8 +28,8 @@ export const PIPELINE_STAGES = [
 ] as const;
 
 export const STAGES = [
-  ...PIPELINE_STAGES,
   "2027",
+  ...PIPELINE_STAGES,
   "Trash",
 ] as const;
 export type Stage = (typeof STAGES)[number];
@@ -79,6 +79,7 @@ export function normalizeStage(stage: string | null | undefined): Stage {
 }
 
 export const STAGE_LABELS: Record<Stage, string> = {
+  "2027": "2027",
   "Initial Contact": "INITIAL CONTACT",
   "Connected": "CONNECTED",
   "Interested": "INTERESTED",
@@ -90,7 +91,6 @@ export const STAGE_LABELS: Record<Stage, string> = {
   "Invitation": "INVITATION",
   "3rd Payment": "3RD PAYMENT",
   "Visa Process": "VISA PROCESS",
-  "2027": "2027",
   "Trash": "TRASH",
 };
 
@@ -104,6 +104,14 @@ export type StageMetaConfig = {
 };
 
 export const STAGE_META: Record<Stage, StageMetaConfig> = {
+  "2027": {
+    dot: "bg-indigo-500",
+    bar: "bg-indigo-500",
+    badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
+    text: "text-indigo-600",
+    border: "border-indigo-400",
+    lineColor: "bg-indigo-400",
+  },
   "Initial Contact": {
     dot: "bg-blue-500",
     bar: "bg-blue-500",
@@ -191,14 +199,6 @@ export const STAGE_META: Record<Stage, StageMetaConfig> = {
     text: "text-sky-600",
     border: "border-sky-400",
     lineColor: "bg-sky-400",
-  },
-  "2027": {
-    dot: "bg-indigo-500",
-    bar: "bg-indigo-500",
-    badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    text: "text-indigo-600",
-    border: "border-indigo-400",
-    lineColor: "bg-indigo-400",
   },
   "Trash": {
     dot: "bg-rose-500",

@@ -637,7 +637,7 @@ export default function AdminLeadsClient({
         <div className="flex items-center gap-2.5">
           {/* Add New Lead Button matching Image 1 */}
           <button
-            onClick={() => setModalStage(STAGES[0])}
+            onClick={() => setModalStage("Initial Contact")}
             className="flex items-center gap-1.5 rounded-xl bg-[#059669] hover:bg-[#047857] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition-all active:scale-95 cursor-pointer"
           >
             <span className="text-sm font-bold leading-none">+</span>
