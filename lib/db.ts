@@ -21,6 +21,7 @@ import {
   UserModel,
   WebsiteLeadModel,
 } from "./models";
+import { queueNewLeadPush } from "./push";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -727,6 +728,8 @@ export async function createLead(lead: Omit<Lead, "id" | "createdAt">): Promise<
     email: newLead.email,
     details: `New lead created via ${newLead.channel || "CRM"} in stage "${newLead.stage}"`,
   }).catch((err) => console.error("[audit] createLead log error:", err));
+
+  queueNewLeadPush(newLead);
 
   if ((newLead.stage as string) === "Visa Success" || (newLead.stage as string) === "Confirmed") {
     logLeadActivity({
