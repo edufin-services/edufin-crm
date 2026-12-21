@@ -908,12 +908,22 @@ export default function AgentKanbanClient({ agent, initialLeads }: { agent: Agen
                             </div>
                           )}
 
-                          {/* Revenue */}
-                          {deal.value > 0 && (
-                            <div className="mt-2 flex items-center">
-                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-300/80 px-2 py-0.5 text-xs font-black text-emerald-800 shadow-2xs">
-                                <span>₹</span>{deal.value.toLocaleString("en-IN")}
-                              </span>
+                          {/* Revenue & Ad Name */}
+                          {(deal.value > 0 || deal.adName) && (
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {deal.value > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-300/80 px-2 py-0.5 text-xs font-black text-emerald-800 shadow-2xs">
+                                  <span>₹</span>{deal.value.toLocaleString("en-IN")}
+                                </span>
+                              )}
+                              {deal.adName && (
+                                <span
+                                  className="inline-flex items-center rounded-md bg-indigo-50 border border-indigo-200/80 px-2 py-0.5 text-[11px] font-bold text-indigo-700 max-w-[200px] truncate"
+                                  title={`Ad Name: ${deal.adName}`}
+                                >
+                                  Ad: {deal.adName}
+                                </span>
+                              )}
                             </div>
                           )}
 

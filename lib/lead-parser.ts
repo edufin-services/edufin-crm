@@ -6,6 +6,10 @@ export type ExtractedLeadRow = {
   rawPhone: string;
   platform: string;
   channel: Channel;
+  campaign?: string;
+  adset?: string;
+  adName?: string;
+  formName?: string;
   email?: string;
   city?: string;
   state?: string;
@@ -624,7 +628,7 @@ export function extractLeadFromRow(
 
   // Deduce State and Country from AdSet / Campaign / Ad if not explicitly given
   if (!stateVal) {
-    stateVal = detectIndianState(`${adsetVal} ${cityVal} ${campaignVal}`);
+    stateVal = detectIndianState(`${adsetVal} ${adVal} ${cityVal} ${campaignVal}`);
   }
   if (!countryVal) {
     countryVal = detectCountry(`${campaignVal} ${adsetVal} ${adVal} ${formNameVal}`);
@@ -689,6 +693,10 @@ export function extractLeadFromRow(
     rawPhone: raw,
     platform: platform || "fb",
     channel,
+    campaign: campaignVal || undefined,
+    adset: adsetVal || undefined,
+    adName: adVal || undefined,
+    formName: formNameVal || undefined,
     email: emailVal || undefined,
     city: cityVal || undefined,
     state: stateVal || undefined,

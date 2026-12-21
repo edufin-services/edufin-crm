@@ -27,6 +27,7 @@ export async function POST(request: NextRequest) {
     name, channel, platform, stage, phone, services, notes, email, value, city, state,
     neetStatus, preferredCountry, preferredUniversity1, preferredUniversity2,
     assignAgent, firstPayment, secondPayment, thirdPaymentAmount, otcAmount, totalServiceCharge,
+    adName, ad_name, adset, campaign, formName,
   } = body ?? {};
   const cleanPhone = typeof phone === "string" ? phone.replace(/\D/g, "") : "";
   const normStage = normalizeStage(stage);
@@ -66,6 +67,10 @@ export async function POST(request: NextRequest) {
     preferredUniversity1: typeof preferredUniversity1 === "string" ? preferredUniversity1 : undefined,
     preferredUniversity2: typeof preferredUniversity2 === "string" ? preferredUniversity2 : undefined,
     assignAgent: typeof assignAgent === "string" ? assignAgent : undefined,
+    adName: typeof adName === "string" ? adName.trim() || undefined : typeof ad_name === "string" ? ad_name.trim() || undefined : undefined,
+    adset: typeof adset === "string" ? adset.trim() || undefined : undefined,
+    campaign: typeof campaign === "string" ? campaign.trim() || undefined : undefined,
+    formName: typeof formName === "string" ? formName.trim() || undefined : undefined,
     firstPayment: typeof firstPayment === "number" ? firstPayment : Number(firstPayment) || 0,
     secondPayment: typeof secondPayment === "number" ? secondPayment : Number(secondPayment) || 0,
     thirdPaymentAmount: typeof thirdPaymentAmount === "number" ? thirdPaymentAmount : Number(thirdPaymentAmount) || 0,

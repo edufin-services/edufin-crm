@@ -1082,6 +1082,11 @@ export default function ImportLeadsClient({
                                   {lead.preferredCountry}
                                 </span>
                               )}
+                              {lead.adName && (
+                                <span className="inline-block rounded-md bg-amber-50 text-amber-800 border border-amber-200/80 px-2 py-0.5 text-[10px] font-bold" title={`Ad Name: ${lead.adName}`}>
+                                  Ad: {lead.adName}
+                                </span>
+                              )}
                             </div>
                             <button
                               type="button"
@@ -1289,6 +1294,11 @@ export default function ImportLeadsClient({
                                 {item.preferredCountry && (
                                   <span className="inline-block rounded bg-purple-50 text-purple-700 border border-purple-200/80 px-1.5 py-0.5 text-[10px] font-bold">
                                     {item.preferredCountry}
+                                  </span>
+                                )}
+                                {item.adName && (
+                                  <span className="inline-block rounded bg-amber-50 text-amber-800 border border-amber-200/80 px-1.5 py-0.5 text-[10px] font-bold" title={`Ad Name: ${item.adName}`}>
+                                    Ad: {item.adName}
                                   </span>
                                 )}
                               </div>

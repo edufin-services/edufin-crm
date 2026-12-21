@@ -14,6 +14,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
   const {
     name, value, stage, email, secondaryEmail, phone, color, notes, formNotes, services,
     city, state, neetStatus, preferredCountry, preferredUniversity1, preferredUniversity2, assignAgent, ownerId,
+    adName, adset, campaign, formName,
     firstPayment, secondPayment, thirdPaymentAmount, otcAmount, totalServiceCharge, tuitionFee, hostelFee,
     companyName, designation, yearlyVolume, rateOfferedCN, rateOfferedCard, rateOfferedTTDD, nextFollowUp, feedback, clientVisitStatus,
   } = body ?? {};
@@ -23,6 +24,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
     email: string; secondaryEmail: string; phone: string; color: string; notes: string; formNotes: string; reminderAt: string; services: string[];
     city: string; state: string; neetStatus: string; preferredCountry: string;
     preferredUniversity1: string; preferredUniversity2: string; assignAgent: string; ownerId: string;
+    adName: string; adset: string; campaign: string; formName: string;
     firstPayment: number; secondPayment: number; thirdPaymentAmount: number;
     otcAmount: number; totalServiceCharge: number; tuitionFee: number; hostelFee: number;
     companyName: string; designation: string; yearlyVolume: number;
@@ -74,6 +76,11 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
   if (preferredCountry !== undefined) updates.preferredCountry = typeof preferredCountry === "string" ? preferredCountry.trim() : "";
   if (preferredUniversity1 !== undefined) updates.preferredUniversity1 = typeof preferredUniversity1 === "string" ? preferredUniversity1.trim() : "";
   if (preferredUniversity2 !== undefined) updates.preferredUniversity2 = typeof preferredUniversity2 === "string" ? preferredUniversity2.trim() : "";
+  const resolvedAdName = adName !== undefined ? adName : body?.ad_name;
+  if (resolvedAdName !== undefined) updates.adName = typeof resolvedAdName === "string" ? resolvedAdName.trim() : "";
+  if (adset !== undefined) updates.adset = typeof adset === "string" ? adset.trim() : "";
+  if (campaign !== undefined) updates.campaign = typeof campaign === "string" ? campaign.trim() : "";
+  if (formName !== undefined) updates.formName = typeof formName === "string" ? formName.trim() : "";
   if (assignAgent !== undefined) updates.assignAgent = typeof assignAgent === "string" ? assignAgent.trim() : "";
   if (ownerId !== undefined) {
     if (typeof ownerId !== "string" || !ownerId.trim()) return NextResponse.json({ error: "Invalid agent." }, { status: 400 });

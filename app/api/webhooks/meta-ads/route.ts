@@ -128,11 +128,14 @@ export async function POST(request: NextRequest) {
       const assignedOwnerId = assignedUser?.id || "admin";
       const assignedOwnerName = assignedUser?.name || "Admin";
 
-      const leadState = body.state || detectIndianState(`${body.campaign || ""} ${body.adset || ""} ${body.city || ""}`) || "";
+      const campaignName = body.campaign || body.campaign_name || "State-wise";
+      const adsetName = body.adset || body.adset_name || "";
+      const adName = body.adName || body.ad_name || "";
+      const formName = body.formName || body.form_name || "";
+      const leadState = body.state || detectIndianState(`${campaignName} ${adsetName} ${adName} ${body.city || ""}`) || "";
       const leadCountry = (body.preferredCountry && body.preferredCountry.toLowerCase() !== "others")
         ? body.preferredCountry
-        : detectCountry(`${body.notes || ""} ${body.campaign || ""}`) || "";
-      const campaignName = body.campaign || "State-wise";
+        : detectCountry(`${body.notes || ""} ${campaignName} ${adsetName} ${adName}`) || "";
       const rawSimPlatform = String(body.platform || "").trim().toLowerCase();
       const simPlatform = (rawSimPlatform === "fb" || rawSimPlatform.includes("face"))
         ? "fb"
@@ -156,7 +159,9 @@ export async function POST(request: NextRequest) {
         value: 0,
         notes: (body.notes && !body.notes.toLowerCase().startsWith("campaign:")) ? body.notes : "",
         campaign: campaignName || undefined,
-        adset: body.adset || undefined,
+        adset: adsetName || undefined,
+        adName: adName || undefined,
+        formName: formName || undefined,
         formNotes: body.formNotes || (leadState ? `• State: ${leadState}` : ""),
         services: leadCountry ? [leadCountry] : [],
         serviceType: leadCountry || undefined,

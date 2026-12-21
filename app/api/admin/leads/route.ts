@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
   if (!session?.isAdmin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await request.json().catch(() => null);
-  const { ownerId, name, channel, stage, phone, services, notes, city, state, value } = body ?? {};
+  const { ownerId, name, channel, stage, phone, services, notes, city, state, value, adName, ad_name, adset, campaign, formName } = body ?? {};
   const cleanPhone = typeof phone === "string" ? phone.replace(/\D/g, "") : "";
   const normStage = normalizeStage(stage);
 
@@ -45,6 +45,8 @@ export async function POST(request: NextRequest) {
         ? DEFAULT_REGISTRATION_SALE
         : 0;
 
+  const resolvedAdName = typeof adName === "string" ? adName.trim() : typeof ad_name === "string" ? ad_name.trim() : "";
+
   const lead = await createLead({
     ownerId,
     name: name.trim(),
@@ -56,6 +58,10 @@ export async function POST(request: NextRequest) {
     notes: typeof notes === "string" ? notes : "",
     city: typeof city === "string" ? city.trim() : undefined,
     state: typeof state === "string" ? state.trim() : undefined,
+    adName: resolvedAdName || undefined,
+    adset: typeof adset === "string" ? adset.trim() || undefined : undefined,
+    campaign: typeof campaign === "string" ? campaign.trim() || undefined : undefined,
+    formName: typeof formName === "string" ? formName.trim() || undefined : undefined,
   });
 
   return NextResponse.json({ lead });

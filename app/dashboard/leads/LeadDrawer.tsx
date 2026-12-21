@@ -95,6 +95,7 @@ export type LeadUpdate = {
   preferredCountry: string; preferredUniversity1: string; preferredUniversity2: string;
   assignAgent: string;
   ownerId: string;
+  adName?: string; adset?: string; campaign?: string; formName?: string;
   firstPayment: number; secondPayment: number; thirdPaymentAmount: number;
   otcAmount: number; totalServiceCharge: number;
   tuitionFee?: number; hostelFee?: number;
@@ -769,6 +770,7 @@ export default function LeadDrawer({
   // Agent assignment: prioritize lead's existing ownerId, or match by name,
   // or default to current user if the user is a regular agent (never __admin__).
   const [assignAgentId, setAssignAgentId] = useState(() => lead.ownerId ?? "");
+  const [adName, setAdName] = useState(lead.adName ?? "");
 
   useEffect(() => {
     if (!assignAgentId) {
@@ -1305,6 +1307,7 @@ export default function LeadDrawer({
       city, state, neetStatus, preferredCountry: finalCountry, preferredUniversity1, preferredUniversity2,
       assignAgent: assignAgentName,
       ownerId: effectiveOwnerId,
+      adName: adName.trim(),
       firstPayment,
       secondPayment: effectiveSecond,
       thirdPaymentAmount: effectiveThird,
@@ -1473,6 +1476,14 @@ export default function LeadDrawer({
                   ) : (
                     <span className="inline-flex items-center rounded-md bg-zinc-100 px-1.5 py-0.5 text-[10.5px] font-bold text-zinc-700">
                       {lead.channel}
+                    </span>
+                  )}
+                  {(adName || lead.adName) && (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-md bg-indigo-50 border border-indigo-200/80 px-1.5 py-0.5 text-[10.5px] font-bold text-indigo-700 max-w-[200px] truncate"
+                      title={`Ad: ${adName || lead.adName}`}
+                    >
+                      Ad: {adName || lead.adName}
                     </span>
                   )}
                   {!isAtFinalStage && (
@@ -1910,6 +1921,22 @@ export default function LeadDrawer({
               </FieldRow>
 
               <FieldRow
+                label="Ad Name"
+                icon={
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-zinc-400">
+                    <path d="m3 11 18-5v12L3 13v-2z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
+                  </svg>
+                }
+              >
+                <input
+                  value={adName}
+                  onChange={(e) => setAdName(e.target.value)}
+                  className={inputCls}
+                  placeholder="e.g. Komal Airport (B)"
+                />
+              </FieldRow>
+
+              <FieldRow
                 label="Stage"
                 icon={
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-zinc-400">
@@ -2162,7 +2189,7 @@ export default function LeadDrawer({
                   ...(lead.platform ? [{ label: "Platform", value: lead.platform === "fb" ? "Facebook" : lead.platform === "ig" ? "Instagram" : lead.platform.toUpperCase() }] : []),
                   ...(lead.campaign ? [{ label: "Campaign", value: lead.campaign }] : []),
                   ...(lead.adset ? [{ label: "AdSet", value: lead.adset }] : []),
-                  ...(lead.adName ? [{ label: "Ad", value: lead.adName }] : []),
+                  ...((adName || lead.adName) ? [{ label: "Ad Name", value: adName || lead.adName! }] : []),
                   { label: "ID", value: lead.id.slice(0, 8).toUpperCase() },
                 ].map((row) => (
                   <div key={row.label} className="flex items-center justify-between py-2.5 border-b border-zinc-100">

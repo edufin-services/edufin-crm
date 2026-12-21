@@ -147,7 +147,17 @@ export async function GET(request: NextRequest) {
 
         const campaignName = leadData.campaign_name || "State-wise";
         const adsetName = leadData.adset_name || "";
-        const adName = leadData.ad_name || "";
+        let adName = leadData.ad_name || "";
+        if (!adName && leadData.ad_id) {
+          try {
+            const adRes = await fetch(
+              `https://graph.facebook.com/v21.0/${leadData.ad_id}?fields=name&access_token=${pageAccessToken}`,
+              { signal: AbortSignal.timeout(5000) }
+            );
+            const adData = await adRes.json().catch(() => null);
+            if (adData?.name) adName = adData.name;
+          } catch {}
+        }
 
         const extraFormFields: string[] = [];
         for (const field of fieldData) {
@@ -196,6 +206,19 @@ export async function GET(request: NextRequest) {
           });
 
           if (existing) {
+            if (adName && !existing.adName) {
+              await LeadModel.updateOne(
+                { id: existing.id },
+                {
+                  $set: {
+                    adName,
+                    ...(adsetName && !existing.adset ? { adset: adsetName } : {}),
+                    ...(campaignName && !existing.campaign ? { campaign: campaignName } : {}),
+                    ...(form.name && !existing.formName ? { formName: form.name } : {}),
+                  },
+                }
+              );
+            }
             duplicatesSkipped++;
             continue;
           }
@@ -234,6 +257,7 @@ export async function GET(request: NextRequest) {
           campaign: campaignName || undefined,
           adset: adsetName || undefined,
           adName: adName || undefined,
+          formName: form.name || undefined,
           formNotes: formAnswers,
           services: leadServices,
           serviceType: leadServices[0] || undefined,

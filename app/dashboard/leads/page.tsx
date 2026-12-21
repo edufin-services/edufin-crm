@@ -1126,6 +1126,19 @@ function LeadsPageContent() {
 
                             <LeadPlatformBadge channel={deal.channel} platform={deal.platform} isColored={isColored} iconOnly />
 
+                            {deal.adName && (
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold border max-w-[160px] truncate ${
+                                  isColored
+                                    ? "bg-white/20 text-white border-white/30"
+                                    : "bg-indigo-50 text-indigo-700 border-indigo-200/80"
+                                }`}
+                                title={`Ad Name: ${deal.adName}`}
+                              >
+                                {deal.adName}
+                              </span>
+                            )}
+
                             {displayServices.map((svc) => (
                               <span
                                 key={svc}
@@ -1379,6 +1392,18 @@ function LeadsPageContent() {
                                   }`}>
                                     <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"/><circle cx="12" cy="10" r="3"/></svg>
                                     {locText}
+                                  </span>
+                                )}
+                                {deal.adName && (
+                                  <span
+                                    className={`inline-flex items-center rounded-md px-1.5 py-0.2 text-[10px] font-bold border max-w-[180px] truncate ${
+                                      isColored
+                                        ? "bg-white/20 text-white border-white/30"
+                                        : "bg-indigo-50 text-indigo-700 border-indigo-200/80"
+                                    }`}
+                                    title={`Ad Name: ${deal.adName}`}
+                                  >
+                                    Ad: {deal.adName}
                                   </span>
                                 )}
                               </div>

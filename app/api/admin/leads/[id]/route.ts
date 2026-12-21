@@ -17,7 +17,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
   const {
     name, value, stage, email, secondaryEmail, phone, color, notes, services, reminderAt,
     city, state, neetStatus, preferredCountry, preferredUniversity1, preferredUniversity2, assignAgent, ownerId,
-    assignedBranchId, assignedBranchName, formNotes,
+    assignedBranchId, assignedBranchName, formNotes, adName, adset, campaign, formName,
     firstPayment, secondPayment, thirdPaymentAmount, otcAmount, totalServiceCharge, tuitionFee, hostelFee,
     companyName, designation, yearlyVolume, rateOfferedCN, rateOfferedCard, rateOfferedTTDD, nextFollowUp, feedback, clientVisitStatus,
   } = body ?? {};
@@ -60,6 +60,11 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/admin/
   if (preferredCountry !== undefined) updates.preferredCountry = typeof preferredCountry === "string" ? preferredCountry.trim() : "";
   if (preferredUniversity1 !== undefined) updates.preferredUniversity1 = typeof preferredUniversity1 === "string" ? preferredUniversity1.trim() : "";
   if (preferredUniversity2 !== undefined) updates.preferredUniversity2 = typeof preferredUniversity2 === "string" ? preferredUniversity2.trim() : "";
+  const resolvedAdName = adName !== undefined ? adName : body?.ad_name;
+  if (resolvedAdName !== undefined) updates.adName = typeof resolvedAdName === "string" ? resolvedAdName.trim() : "";
+  if (adset !== undefined) updates.adset = typeof adset === "string" ? adset.trim() : "";
+  if (campaign !== undefined) updates.campaign = typeof campaign === "string" ? campaign.trim() : "";
+  if (formName !== undefined) updates.formName = typeof formName === "string" ? formName.trim() : "";
 
   // Only assign agent if it is a real agent name and not "__admin__"
   if (assignAgent !== undefined && assignAgent !== "Admin") {

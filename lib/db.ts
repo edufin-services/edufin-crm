@@ -234,6 +234,10 @@ export type ImportedLead = {
   notes?: string;
   platform?: string;
   channel?: Channel;
+  campaign?: string;
+  adset?: string;
+  adName?: string;
+  formName?: string;
   status: "pending" | "assigned" | "ignored";
   assignedToUserId?: string | null;
   assignedToUserName?: string | null;
@@ -1753,38 +1757,57 @@ export async function createImportedLeads(
     }
 
     if (isDuplicate) {
-      // If incoming lead has formNotes, backfill existing records if they were missing form answers
-      if (cleanPhone && cleanPhone.length >= 7 && lead.formNotes) {
-        const updateFields: Record<string, any> = { formNotes: lead.formNotes };
-        if (lead.email) updateFields.email = lead.email;
-        if (lead.city) updateFields.city = lead.city;
-        if (lead.state) updateFields.state = lead.state;
-        if (lead.neetStatus) updateFields.neetStatus = lead.neetStatus;
-        if (lead.preferredCountry) updateFields.preferredCountry = lead.preferredCountry;
-        if (lead.notes) updateFields.notes = lead.notes;
+      // Backfill missing metadata / form answers on existing records
+      if (cleanPhone && cleanPhone.length >= 7) {
+        if (lead.formNotes) {
+          const updateFields: Record<string, any> = { formNotes: lead.formNotes };
+          if (lead.email) updateFields.email = lead.email;
+          if (lead.city) updateFields.city = lead.city;
+          if (lead.state) updateFields.state = lead.state;
+          if (lead.neetStatus) updateFields.neetStatus = lead.neetStatus;
+          if (lead.preferredCountry) updateFields.preferredCountry = lead.preferredCountry;
+          if (lead.notes) updateFields.notes = lead.notes;
+          if (lead.campaign) updateFields.campaign = lead.campaign;
+          if (lead.adset) updateFields.adset = lead.adset;
+          if (lead.adName) updateFields.adName = lead.adName;
+          if (lead.formName) updateFields.formName = lead.formName;
 
-        // Update imported leads in queue if they had empty formNotes
-        await ImportedLeadModel.updateMany(
-          {
-            phone: { $regex: cleanPhone },
-            $or: [{ formNotes: "" }, { formNotes: null }, { formNotes: { $exists: false } }],
-          },
-          { $set: updateFields }
-        );
-
-        // Update CRM leads if formNotes was empty
-        await LeadModel.updateMany(
-          {
-            phone: { $regex: cleanPhone },
-            $or: [{ formNotes: "" }, { formNotes: null }, { formNotes: { $exists: false } }],
-          },
-          {
-            $set: {
-              ...updateFields,
-              ...(lead.preferredCountry ? { services: [lead.preferredCountry], serviceType: lead.preferredCountry } : {}),
+          await ImportedLeadModel.updateMany(
+            {
+              phone: { $regex: cleanPhone },
+              $or: [{ formNotes: "" }, { formNotes: null }, { formNotes: { $exists: false } }],
             },
-          }
-        );
+            { $set: updateFields }
+          );
+
+          await LeadModel.updateMany(
+            {
+              phone: { $regex: cleanPhone },
+              $or: [{ formNotes: "" }, { formNotes: null }, { formNotes: { $exists: false } }],
+            },
+            {
+              $set: {
+                ...updateFields,
+                ...(lead.preferredCountry ? { services: [lead.preferredCountry], serviceType: lead.preferredCountry } : {}),
+              },
+            }
+          );
+        }
+
+        if (lead.adName) {
+          const adMetaUpdate: Record<string, any> = { adName: lead.adName };
+          if (lead.adset) adMetaUpdate.adset = lead.adset;
+          if (lead.campaign) adMetaUpdate.campaign = lead.campaign;
+          if (lead.formName) adMetaUpdate.formName = lead.formName;
+          const emptyAdFilter = {
+            phone: { $regex: cleanPhone },
+            $or: [{ adName: "" }, { adName: null }, { adName: { $exists: false } }],
+          };
+          await Promise.all([
+            ImportedLeadModel.updateMany(emptyAdFilter, { $set: adMetaUpdate }),
+            LeadModel.updateMany(emptyAdFilter, { $set: adMetaUpdate }),
+          ]);
+        }
       }
 
       duplicates.push(`${lead.name} (${duplicateReason})`);
@@ -1855,6 +1878,10 @@ export async function assignImportedLead(
             ...(imp.email && !existing.email ? { email: imp.email } : {}),
             ...(imp.city && !existing.city ? { city: imp.city } : {}),
             ...(imp.state && !existing.state ? { state: imp.state } : {}),
+            ...(imp.campaign && !existing.campaign ? { campaign: imp.campaign } : {}),
+            ...(imp.adset && !existing.adset ? { adset: imp.adset } : {}),
+            ...(imp.adName && !existing.adName ? { adName: imp.adName } : {}),
+            ...(imp.formName && !existing.formName ? { formName: imp.formName } : {}),
             ...(imp.preferredCountry && (!existing.services || existing.services.length === 0)
               ? { services: [imp.preferredCountry], serviceType: imp.preferredCountry }
               : {}),
@@ -1879,6 +1906,10 @@ export async function assignImportedLead(
       preferredCountry: imp.preferredCountry || undefined,
       channel: (imp.channel as Channel) || "Facebook",
       platform: imp.platform || undefined,
+      campaign: imp.campaign || undefined,
+      adset: imp.adset || undefined,
+      adName: imp.adName || undefined,
+      formName: imp.formName || undefined,
       stage: "Initial Contact",
       value: 0,
       notes: (imp.notes && !imp.notes.toLowerCase().startsWith("campaign:") && !imp.notes.toLowerCase().startsWith("imported via")) ? imp.notes : "",
@@ -1940,6 +1971,10 @@ export async function bulkAssignImportedLeads(
               ...(imp.email && !existing.email ? { email: imp.email } : {}),
               ...(imp.city && !existing.city ? { city: imp.city } : {}),
               ...(imp.state && !existing.state ? { state: imp.state } : {}),
+              ...(imp.campaign && !existing.campaign ? { campaign: imp.campaign } : {}),
+              ...(imp.adset && !existing.adset ? { adset: imp.adset } : {}),
+              ...(imp.adName && !existing.adName ? { adName: imp.adName } : {}),
+              ...(imp.formName && !existing.formName ? { formName: imp.formName } : {}),
               ...(imp.preferredCountry && (!existing.services || existing.services.length === 0)
                 ? { services: [imp.preferredCountry], serviceType: imp.preferredCountry }
                 : {}),
@@ -1963,6 +1998,10 @@ export async function bulkAssignImportedLeads(
         preferredCountry: imp.preferredCountry || undefined,
         channel: (imp.channel as Channel) || "Facebook",
         platform: imp.platform || undefined,
+        campaign: imp.campaign || undefined,
+        adset: imp.adset || undefined,
+        adName: imp.adName || undefined,
+        formName: imp.formName || undefined,
         stage: "Initial Contact",
         value: 0,
         notes: (imp.notes && !imp.notes.toLowerCase().startsWith("campaign:") && !imp.notes.toLowerCase().startsWith("imported via")) ? imp.notes : "",
@@ -2024,6 +2063,10 @@ export async function distributeImportedLeads(
               ...(imp.email && !existing.email ? { email: imp.email } : {}),
               ...(imp.city && !existing.city ? { city: imp.city } : {}),
               ...(imp.state && !existing.state ? { state: imp.state } : {}),
+              ...(imp.campaign && !existing.campaign ? { campaign: imp.campaign } : {}),
+              ...(imp.adset && !existing.adset ? { adset: imp.adset } : {}),
+              ...(imp.adName && !existing.adName ? { adName: imp.adName } : {}),
+              ...(imp.formName && !existing.formName ? { formName: imp.formName } : {}),
               ...(imp.preferredCountry && (!existing.services || existing.services.length === 0)
                 ? { services: [imp.preferredCountry], serviceType: imp.preferredCountry }
                 : {}),
@@ -2047,6 +2090,10 @@ export async function distributeImportedLeads(
         preferredCountry: imp.preferredCountry || undefined,
         channel: (imp.channel as Channel) || "Facebook",
         platform: imp.platform || undefined,
+        campaign: imp.campaign || undefined,
+        adset: imp.adset || undefined,
+        adName: imp.adName || undefined,
+        formName: imp.formName || undefined,
         stage: "Initial Contact",
         value: 0,
         notes: (imp.notes && !imp.notes.toLowerCase().startsWith("campaign:") && !imp.notes.toLowerCase().startsWith("imported via")) ? imp.notes : "",

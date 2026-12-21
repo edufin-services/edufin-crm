@@ -348,7 +348,8 @@ export default function AdminLeadsClient({
             l.stage.toLowerCase().includes(q) ||
             (agentMap[l.ownerId] ?? "").toLowerCase().includes(q) ||
             (l.city ?? "").toLowerCase().includes(q) ||
-            (l.assignedBranchName ?? "").toLowerCase().includes(q);
+            (l.assignedBranchName ?? "").toLowerCase().includes(q) ||
+            (l.adName ?? "").toLowerCase().includes(q);
           if (!matchQuery) return false;
         }
 
@@ -1174,6 +1175,19 @@ export default function AdminLeadsClient({
                             )}
 
                             <LeadPlatformBadge channel={deal.channel} platform={deal.platform} isColored={isColored} iconOnly />
+
+                            {deal.adName && (
+                              <span
+                                className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold border max-w-[160px] truncate ${
+                                  isColored
+                                    ? "bg-white/20 text-white border-white/30"
+                                    : "bg-indigo-50 text-indigo-700 border-indigo-200/80"
+                                }`}
+                                title={`Ad Name: ${deal.adName}`}
+                              >
+                                {deal.adName}
+                              </span>
+                            )}
                           </div>
 
                           {/* Row 4: Service Pill & Deal Value */}
@@ -1386,6 +1400,11 @@ export default function AdminLeadsClient({
                                 <span className="inline-flex items-center gap-1 rounded bg-amber-50 border border-amber-200/70 text-[10px] font-bold text-amber-800 px-1.5 py-0.5">
                                   <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="10" r="3" strokeLinecap="round" strokeLinejoin="round"/></svg>
                                   {deal.city || deal.assignedBranchName}
+                                </span>
+                              )}
+                              {deal.adName && (
+                                <span className="inline-flex items-center rounded bg-indigo-50 border border-indigo-200/80 text-[10px] font-bold text-indigo-700 px-1.5 py-0.5 max-w-[180px] truncate" title={`Ad Name: ${deal.adName}`}>
+                                  Ad: {deal.adName}
                                 </span>
                               )}
                             </div>
