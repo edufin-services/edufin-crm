@@ -68,14 +68,18 @@ export async function POST(request: NextRequest) {
             $set: {
               ownerId: mouparna.id,
               city: "Kolkata",
+              stage: "Initial Contact",
             },
           }
         );
         logLeadActivity({
-          type: "lead_updated",
+          type: "lead_assigned",
           leadId: lead.id,
           leadName: lead.name,
           ownerId: mouparna.id,
+          ownerName: mouparna.name,
+          fromName: users.find((u) => u.id === lead.ownerId)?.name ?? "Admin",
+          byName: "Admin (campaign rule)",
           channel: lead.channel,
           details: `Lead transferred to Mouparna Banerjee (Kolkata Campaign Rule)`,
         }).catch(() => null);
@@ -87,14 +91,18 @@ export async function POST(request: NextRequest) {
             $set: {
               ownerId: sheeba.id,
               city: "Delhi NCR",
+              stage: "Initial Contact",
             },
           }
         );
         logLeadActivity({
-          type: "lead_updated",
+          type: "lead_assigned",
           leadId: lead.id,
           leadName: lead.name,
           ownerId: sheeba.id,
+          ownerName: sheeba.name,
+          fromName: users.find((u) => u.id === lead.ownerId)?.name ?? "Admin",
+          byName: "Admin (campaign rule)",
           channel: lead.channel,
           details: `Lead transferred to Sheeba Birla (Delhi NCR Campaign Rule)`,
         }).catch(() => null);

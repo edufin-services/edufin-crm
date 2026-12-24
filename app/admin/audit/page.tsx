@@ -9,8 +9,9 @@ export default async function AdminAuditPage() {
   const session = await getSession();
   if (!session?.isAdmin) redirect("/login");
 
-  const [activities, leads, users] = await Promise.all([
+  const [activities, assignments, leads, users] = await Promise.all([
     getLeadActivities({ limit: 100 }),
+    getLeadActivities({ type: "lead_assigned", limit: 300 }),
     getAllLeads(),
     getAllUsers(),
   ]);
@@ -34,6 +35,9 @@ export default async function AdminAuditPage() {
     } else if (act.type === "lead_deleted") {
       actionLabel = "Lead Deleted / Closed";
       badgeColor = "bg-rose-100 text-rose-800 border-rose-200";
+    } else if (act.type === "lead_assigned") {
+      actionLabel = "Lead Reassigned";
+      badgeColor = "bg-sky-100 text-sky-800 border-sky-200";
     } else if (act.type === "lead_updated") {
       actionLabel = "Lead Profile Updated";
       badgeColor = "bg-amber-100 text-amber-800 border-amber-200";
@@ -42,7 +46,7 @@ export default async function AdminAuditPage() {
     return {
       id: act.id,
       action: actionLabel,
-      user: act.ownerName || userMap.get(act.ownerId || "") || "System",
+      user: act.byName || act.ownerName || userMap.get(act.ownerId || "") || "System",
       details: `${act.leadName}${act.phone ? ` (${act.phone})` : ""} · ${act.details || act.channel || ""}`,
       timestamp: act.timestamp,
       badgeColor,
@@ -76,6 +80,40 @@ export default async function AdminAuditPage() {
           <p className="mt-1 text-xs text-zinc-500 font-medium">
             Real-time audit trailing of stage transitions, newly registered inquiries, confirmed deals, and executive activities
           </p>
+        </div>
+      </div>
+
+      {/* Reassignment history: its own table so it isn't buried under routine updates */}
+      <div className="rounded-2xl border border-zinc-200/90 bg-white p-5 shadow-2xs space-y-4">
+        <h2 className="text-sm font-bold text-zinc-900">Reassignment History ({assignments.length})</h2>
+        <div className="max-h-96 overflow-auto rounded-xl border border-zinc-200">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              <tr>
+                <th className="px-4 py-3">When</th>
+                <th className="px-4 py-3">Lead</th>
+                <th className="px-4 py-3">From</th>
+                <th className="px-4 py-3">To</th>
+                <th className="px-4 py-3">Reassigned by</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100 font-medium">
+              {assignments.length === 0 && (
+                <tr><td colSpan={5} className="px-4 py-8 text-center text-zinc-400">No leads have been reassigned yet</td></tr>
+              )}
+              {assignments.map((a) => (
+                <tr key={a.id} className="hover:bg-zinc-50">
+                  <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
+                    {new Date(a.timestamp).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}
+                  </td>
+                  <td className="px-4 py-3 font-bold text-zinc-900">{a.leadName}{a.phone ? ` (${a.phone})` : ""}</td>
+                  <td className="px-4 py-3 text-zinc-600">{a.fromName}</td>
+                  <td className="px-4 py-3 text-zinc-800 font-semibold">{a.ownerName}</td>
+                  <td className="px-4 py-3 text-zinc-800">{a.byName}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
 

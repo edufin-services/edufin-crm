@@ -405,3 +405,29 @@ export const BRANCHES = [
 ] as const;
 
 export type BranchItem = (typeof BRANCHES)[number];
+
+// All stages after "Initial Contact" that can trigger an email to the lead
+export const EMAIL_STAGES = new Set([
+  "Connected",
+  "Interested",
+  "Proposal",
+  "Registration",
+  "Admission Letter",
+  "2nd Payment",
+  "OTC",
+  "Invitation",
+  "3rd Payment",
+  "Visa Process",
+  // Legacy
+  "Shiksha",
+  "Cold Stage",
+  "Hot Stage",
+  "Interview",
+  "Document",
+  "Visa Payment",
+  "VFS",
+  "Fee Deposit",
+  "Visa Success",
+  "Confirmed",
+  "Closed",
+]);

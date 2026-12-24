@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ALL_VALID_STAGES, DEFAULT_REGISTRATION_SALE, STAGES, normalizeStage } from "@/lib/constants";
-import { deleteLead, deleteLeadAdmin, getLeadById, getLeadByIdAdmin, getUserById, permanentlyDeleteLead, permanentlyDeleteLeadAdmin, updateLead, updateLeadAdmin } from "@/lib/db";
+import { changesOwner, deleteLead, deleteLeadAdmin, getLeadById, getLeadByIdAdmin, getUserById, permanentlyDeleteLead, permanentlyDeleteLeadAdmin, updateLead, updateLeadAdmin } from "@/lib/db";
 import { EMAIL_STAGES, sendStageEmail } from "@/lib/email";
 import { getSession } from "@/lib/session";
 import { syncLeadToWebsiteProcess } from "@/lib/website-sync";
@@ -119,6 +119,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
     updates.stage = normStage;
     if (
       normStage === "Registration" &&
+      !changesOwner(existing, updates.ownerId) && // a reassigned lead restarts, so no sale is added
       normalizeStage(existing.stage) !== "Registration" &&
       (updates.value === undefined || updates.value <= 0) &&
       (!existing.value || existing.value <= 0)
@@ -132,7 +133,7 @@ export async function PATCH(request: NextRequest, ctx: RouteContext<"/api/leads/
     if (!lead) return NextResponse.json({ error: "Lead not found." }, { status: 404 });
 
     // Fire email (non-blocking)
-    if (EMAIL_STAGES.has(normStage) && lead.email) {
+    if (lead.stage === normStage && EMAIL_STAGES.has(normStage) && lead.email) {
       sendStageEmail(lead.name, lead.email, normStage).catch((err) =>
         console.error("[email] Stage email failed:", err)
       );

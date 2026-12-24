@@ -1,30 +1,7 @@
 import nodemailer from "nodemailer";
+import { EMAIL_STAGES } from "./constants";
 
-// All stages after "Initial Contact" that can trigger an email to the lead
-export const EMAIL_STAGES = new Set([
-  "Connected",
-  "Interested",
-  "Proposal",
-  "Registration",
-  "Admission Letter",
-  "2nd Payment",
-  "OTC",
-  "Invitation",
-  "3rd Payment",
-  "Visa Process",
-  // Legacy
-  "Shiksha",
-  "Cold Stage",
-  "Hot Stage",
-  "Interview",
-  "Document",
-  "Visa Payment",
-  "VFS",
-  "Fee Deposit",
-  "Visa Success",
-  "Confirmed",
-  "Closed",
-]);
+export { EMAIL_STAGES };
 
 type Template = { subject: string; heading: string; body: string };
 

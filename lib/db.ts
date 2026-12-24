@@ -247,7 +247,7 @@ export type ImportedLead = {
   fileName?: string;
 };
 
-export type LeadActivityType = "stage_change" | "new_lead" | "lead_confirmed" | "lead_updated" | "lead_deleted";
+export type LeadActivityType = "stage_change" | "new_lead" | "lead_confirmed" | "lead_updated" | "lead_deleted" | "lead_assigned";
 
 export type LeadActivity = {
   id: string;
@@ -257,6 +257,8 @@ export type LeadActivity = {
   channel?: string;
   ownerId?: string;
   ownerName?: string;
+  fromName?: string;
+  byName?: string;
   previousStage?: string;
   newStage?: string;
   value?: number;
@@ -701,6 +703,43 @@ export async function getLeadActivities(filter?: {
   return docs.map((d) => toPlain<LeadActivity>(d));
 }
 
+const isAdminId = (id?: string) => !id || id === "admin" || id === "__admin__";
+
+/** True when a lead is being handed to a different user. Such a lead starts again at Initial Contact, whatever stage it was in. */
+export function changesOwner(prev: { ownerId?: string }, toId?: string): boolean {
+  return !!toId && toId !== prev.ownerId && !(isAdminId(toId) && isAdminId(prev.ownerId));
+}
+
+/** For an existing lead the import screen gives to someone else: records it and returns the fields that restart it. */
+async function handOver(prev: Lead, toId: string) {
+  if (!changesOwner(prev, toId)) return {};
+  await logAssignment(prev, { ...prev, ownerId: toId }, "admin");
+  return { stage: "Initial Contact" as const, deletedAt: null };
+}
+
+async function ownerName(id?: string): Promise<string> {
+  if (isAdminId(id)) return "Admin";
+  return (await getUserById(id!))?.name ?? "Unknown user"; // isAdminId covers a missing id
+}
+
+/** History of who moved which lead to whom. Called by both update functions, so every manual reassignment is covered. */
+async function logAssignment(prev: Lead | undefined, updated: Lead, byId: string): Promise<void> {
+  if (!prev || !changesOwner(prev, updated.ownerId)) return;
+  const [fromName, toName, byName] = await Promise.all([ownerName(prev.ownerId), ownerName(updated.ownerId), ownerName(byId)]);
+  await logLeadActivity({
+    type: "lead_assigned",
+    leadId: updated.id,
+    leadName: updated.name,
+    channel: updated.channel,
+    ownerId: updated.ownerId,
+    ownerName: toName,
+    fromName,
+    byName,
+    phone: updated.phone,
+    details: `${byName} reassigned from ${fromName} to ${toName}`,
+  });
+}
+
 export async function getLeadByWhatsappId(ownerId: string, whatsappId: string): Promise<Lead | undefined> {
   await dbConnect();
   const doc = await LeadModel.findOne({ ownerId, whatsappId, deletedAt: null });
@@ -768,6 +807,8 @@ export async function updateLead(
   const prevDoc = await LeadModel.findOne({ id, ownerId });
   const prev = prevDoc ? toPlain<Lead>(prevDoc) : undefined;
 
+  if (prev && changesOwner(prev, updates.ownerId)) updates = { ...updates, stage: "Initial Contact" };
+
   const now = new Date().toISOString();
   const setUpdates: Record<string, any> = { ...updates, updatedAt: now };
   if (updates.stage === "Trash") {
@@ -782,6 +823,7 @@ export async function updateLead(
   const doc = await LeadModel.findOneAndUpdate({ id, ownerId }, { $set: setUpdates }, { returnDocument: "after" });
   if (!doc) return undefined;
   const updated = toPlain<Lead>(doc);
+  await logAssignment(prev, updated, ownerId); // ownerId here is the signed-in user doing the change
 
   if (prev && updates.stage && updates.stage !== prev.stage) {
     logLeadActivity({
@@ -888,6 +930,8 @@ export async function updateLeadAdmin(
   const prevDoc = await LeadModel.findOne({ id });
   const prev = prevDoc ? toPlain<Lead>(prevDoc) : undefined;
 
+  if (prev && changesOwner(prev, updates.ownerId)) updates = { ...updates, stage: "Initial Contact" };
+
   const now = new Date().toISOString();
   const setUpdates: Record<string, any> = { ...updates, updatedAt: now };
   if (updates.stage === "Trash") {
@@ -902,6 +946,7 @@ export async function updateLeadAdmin(
   const doc = await LeadModel.findOneAndUpdate({ id }, { $set: setUpdates }, { returnDocument: "after" });
   if (!doc) return undefined;
   const updated = toPlain<Lead>(doc);
+  await logAssignment(prev, updated, "admin");
 
   if (prev && updates.stage && updates.stage !== prev.stage) {
     logLeadActivity({
@@ -1874,6 +1919,7 @@ export async function assignImportedLead(
           $set: {
             ownerId: userId,
             assignAgent: userName,
+            ...(await handOver(targetLead, userId)),
             ...(imp.formNotes && !existing.formNotes ? { formNotes: imp.formNotes } : {}),
             ...(imp.email && !existing.email ? { email: imp.email } : {}),
             ...(imp.city && !existing.city ? { city: imp.city } : {}),
@@ -1967,6 +2013,7 @@ export async function bulkAssignImportedLeads(
             $set: {
               ownerId: userId,
               assignAgent: userName,
+              ...(await handOver(targetLead, userId)),
               ...(imp.formNotes && !existing.formNotes ? { formNotes: imp.formNotes } : {}),
               ...(imp.email && !existing.email ? { email: imp.email } : {}),
               ...(imp.city && !existing.city ? { city: imp.city } : {}),
@@ -2059,6 +2106,7 @@ export async function distributeImportedLeads(
             $set: {
               ownerId: user.id,
               assignAgent: user.name,
+              ...(await handOver(targetLead, user.id)),
               ...(imp.formNotes && !existing.formNotes ? { formNotes: imp.formNotes } : {}),
               ...(imp.email && !existing.email ? { email: imp.email } : {}),
               ...(imp.city && !existing.city ? { city: imp.city } : {}),

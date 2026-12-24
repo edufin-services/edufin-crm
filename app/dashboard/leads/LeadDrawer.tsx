@@ -1905,6 +1905,9 @@ export default function LeadDrawer({
                     <option value="">Loading...</option>
                   )}
                 </select>
+                {lead.ownerId && assignAgentId && assignAgentId !== lead.ownerId && (
+                  <p role="status" className="mt-1 text-xs text-amber-600">Saving moves this lead back to Initial Contact.</p>
+                )}
               </FieldRow>
 
               <FieldRow

@@ -10,6 +10,7 @@ import LeadDrawer, { type DrawerLead } from "@/app/dashboard/leads/LeadDrawer";
 import SetReminderModal from "@/app/dashboard/leads/SetReminderModal";
 import ViewNoteModal, { getNoteStatus } from "@/app/dashboard/leads/ViewNoteModal";
 import ConfirmModal from "@/app/components/ConfirmModal";
+import BulkActionBar from "@/app/components/BulkActionBar";
 import ConfirmStageModal, { type StageSaleUpdates } from "@/app/components/ConfirmStageModal";
 import DragStageBar from "@/app/components/DragStageBar";
 import { useBodyScrollLock } from "@/lib/useBodyScrollLock";
@@ -334,6 +335,10 @@ export default function AdminLeadsClient({
     });
     return counts;
   }, [leads]);
+
+  // ── Bulk selection ──
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const togglePick = (id: string) => setPicked((p) => { const n = new Set(p); if (!n.delete(id)) n.add(id); return n; });
 
   const filteredLeads = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -1114,6 +1119,8 @@ export default function AdminLeadsClient({
                         >
                           {/* Row 1: Name + Relative time + Delete */}
                           <div className="flex items-start justify-between gap-1.5">
+                            <input type="checkbox" checked={picked.has(deal.id)} onChange={() => togglePick(deal.id)} onClick={(e) => e.stopPropagation()}
+                              aria-label={`Select ${deal.name}`} className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-emerald-600" />
                             <div className="min-w-0 flex-1">
                               <p className={`truncate text-[13px] font-bold leading-snug ${isColored ? "text-white" : "text-zinc-900 group-hover:text-emerald-700 transition-colors"}`}>
                                 {deal.name}
@@ -1335,7 +1342,14 @@ export default function AdminLeadsClient({
             <table className="w-full text-sm text-left">
               <thead>
                 <tr className="border-b border-zinc-100 bg-zinc-50/80 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
-                  <th className="px-5 py-3.5">Lead Name</th>
+                  <th className="px-5 py-3.5">
+                    <label className="flex items-center gap-3 cursor-pointer">
+                      <input type="checkbox" aria-label="Select all shown leads" className="h-4 w-4 cursor-pointer accent-emerald-600"
+                        checked={filteredLeads.length > 0 && filteredLeads.every((l) => picked.has(l.id))}
+                        onChange={(e) => setPicked(new Set(e.target.checked ? filteredLeads.map((l) => l.id) : []))} />
+                      <span>Lead Name</span>
+                    </label>
+                  </th>
                   <th className="px-5 py-3.5">Services</th>
                   <th className="px-5 py-3.5">Stage</th>
                   <th className="px-5 py-3.5 text-center">Platform / Channel</th>
@@ -1377,6 +1391,8 @@ export default function AdminLeadsClient({
                       {/* Lead Name with avatar and contact number right below name */}
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
+                          <input type="checkbox" checked={picked.has(deal.id)} onChange={() => togglePick(deal.id)} onClick={(e) => e.stopPropagation()}
+                            aria-label={`Select ${deal.name}`} className="h-4 w-4 shrink-0 cursor-pointer accent-emerald-600" />
                           <div className={`h-9 w-9 rounded-full bg-gradient-to-br ${deal.color && COLOR_AVATAR_GRADIENTS[deal.color] ? COLOR_AVATAR_GRADIENTS[deal.color] : grad(deal.name)} flex items-center justify-center text-white text-xs font-black shrink-0 shadow-2xs`}>
                             {initials(deal.name)}
                           </div>
@@ -1613,6 +1629,14 @@ export default function AdminLeadsClient({
           onVisaDocumentsChange={(docs) => patchLead(editingLead.id, { visaDocuments: docs })}
         />
       )}
+
+      <BulkActionBar
+        selected={filteredLeads.filter((l) => picked.has(l.id))}
+        shown={filteredLeads.length}
+        onSelectAll={() => setPicked(new Set(filteredLeads.map((l) => l.id)))}
+        onClear={() => setPicked(new Set())}
+        onUpdated={(lead) => setLeads((p) => p.map((l) => (l.id === lead.id ? { ...l, ...lead } : l)))}
+      />
 
       {/* ── Custom UI Confirmation Modal for Move to Trash ─────────────────── */}
       <ConfirmModal
