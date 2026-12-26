@@ -95,11 +95,12 @@ export default async function AdminAuditPage() {
                 <th className="px-4 py-3">From</th>
                 <th className="px-4 py-3">To</th>
                 <th className="px-4 py-3">Reassigned by</th>
+                <th className="px-4 py-3">Stage</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 font-medium">
               {assignments.length === 0 && (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-zinc-400">No leads have been reassigned yet</td></tr>
+                <tr><td colSpan={6} className="px-4 py-8 text-center text-zinc-400">No leads have been reassigned yet</td></tr>
               )}
               {assignments.map((a) => (
                 <tr key={a.id} className="hover:bg-zinc-50">
@@ -110,6 +111,7 @@ export default async function AdminAuditPage() {
                   <td className="px-4 py-3 text-zinc-600">{a.fromName}</td>
                   <td className="px-4 py-3 text-zinc-800 font-semibold">{a.ownerName}</td>
                   <td className="px-4 py-3 text-zinc-800">{a.byName}</td>
+                  <td className="px-4 py-3 text-zinc-500 whitespace-nowrap">{a.previousStage ? `${a.previousStage} → ${a.newStage}` : "-"}</td>
                 </tr>
               ))}
             </tbody>

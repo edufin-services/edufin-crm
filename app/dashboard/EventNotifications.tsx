@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { playReminderChime, sendBrowserNotification } from "@/lib/sound";
+import { requestNotificationPermission, playReminderChime, sendBrowserNotification } from "@/lib/sound";
 
 type TaskType = "call" | "email" | "meeting" | "message";
 
@@ -103,6 +103,7 @@ export default function EventNotifications() {
       playReminderChime();
       triggered.forEach((t) => {
         sendBrowserNotification(t.title, {
+          tag: t.leadId || t.id,
           body: t.leadName || t.contact ? `For ${t.leadName || t.contact}` : "Task reminder is due.",
         });
       });
@@ -112,6 +113,13 @@ export default function EventNotifications() {
         return [...prev, ...triggered.filter((t) => !existingIds.has(t.id))];
       });
     }
+  }, []);
+
+  // Browsers only show the permission question in response to a click.
+  useEffect(() => {
+    const ask = () => { requestNotificationPermission(); };
+    window.addEventListener("click", ask, { once: true });
+    return () => window.removeEventListener("click", ask);
   }, []);
 
   const loadTasks = useCallback(async () => {
@@ -128,7 +136,7 @@ export default function EventNotifications() {
   useEffect(() => {
     loadTasks();
     const tickInterval = setInterval(() => checkDue(tasksRef.current), 15_000);
-    const reloadInterval = setInterval(loadTasks, 3 * 60_000);
+    const reloadInterval = setInterval(loadTasks, 60_000);
     return () => { clearInterval(tickInterval); clearInterval(reloadInterval); };
   }, [loadTasks, checkDue]);
 

@@ -21,7 +21,7 @@ import {
   UserModel,
   WebsiteLeadModel,
 } from "./models";
-import { queueNewLeadPush } from "./push";
+import { queueAlert } from "./alerts";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -735,9 +735,12 @@ async function logAssignment(prev: Lead | undefined, updated: Lead, byId: string
     ownerName: toName,
     fromName,
     byName,
+    previousStage: prev.stage,
+    newStage: "Initial Contact", // see changesOwner
     phone: updated.phone,
-    details: `${byName} reassigned from ${fromName} to ${toName}`,
+    details: `${byName} reassigned from ${fromName} to ${toName} (${prev.stage} → Initial Contact)`,
   });
+  if (byId !== updated.ownerId) queueAlert({ id: updated.id, name: updated.name, channel: updated.channel, ownerId: updated.ownerId, byName, fromName });
 }
 
 export async function getLeadByWhatsappId(ownerId: string, whatsappId: string): Promise<Lead | undefined> {
@@ -772,7 +775,7 @@ export async function createLead(lead: Omit<Lead, "id" | "createdAt">): Promise<
     details: `New lead created via ${newLead.channel || "CRM"} in stage "${newLead.stage}"`,
   }).catch((err) => console.error("[audit] createLead log error:", err));
 
-  queueNewLeadPush(newLead);
+  queueAlert(newLead);
 
   if ((newLead.stage as string) === "Visa Success" || (newLead.stage as string) === "Confirmed") {
     logLeadActivity({
@@ -811,6 +814,7 @@ export async function updateLead(
 
   const now = new Date().toISOString();
   const setUpdates: Record<string, any> = { ...updates, updatedAt: now };
+  // A moved reminder is due to be emailed again.
   if (updates.stage === "Trash") {
     setUpdates.deletedAt = now;
   } else if (updates.stage && prev?.deletedAt) {
@@ -934,6 +938,7 @@ export async function updateLeadAdmin(
 
   const now = new Date().toISOString();
   const setUpdates: Record<string, any> = { ...updates, updatedAt: now };
+  // A moved reminder is due to be emailed again.
   if (updates.stage === "Trash") {
     setUpdates.deletedAt = now;
   } else if (updates.stage && prev?.deletedAt) {
@@ -1555,6 +1560,7 @@ export async function createForexOrder(orderData: Partial<Lead>) {
     channel: orderData.channel || "WhatsApp",
   };
   const doc = await LeadModel.create(newOrder);
+  queueAlert({ id: newOrder.id, name: newOrder.name || "Website order", channel: newOrder.channel, ownerId: newOrder.ownerId });
   return doc.toObject();
 }
 

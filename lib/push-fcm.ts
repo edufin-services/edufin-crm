@@ -33,10 +33,10 @@ async function accessToken(account: ServiceAccount, fetchFn: typeof fetch) {
 }
 
 /** Sends one message per phone. Returns the tokens Firebase says no longer exist. */
-export async function sendNewLead(
+export async function sendPush(
   account: ServiceAccount,
   tokens: string[],
-  lead: { id: string; name: string; channel?: string },
+  alert: { title: string; message: string; leadId?: string },
   fetchFn: typeof fetch = fetch,
 ): Promise<string[]> {
   if (!tokens.length) return [];
@@ -49,10 +49,10 @@ export async function sendNewLead(
         headers: { Authorization: `Bearer ${auth}`, "Content-Type": "application/json" },
         // Data-only: the app's notification library builds the alert and keeps leadId for the tap.
         body: JSON.stringify({ message: { token, android: { priority: "HIGH" }, data: {
-          title: "New lead",
-          message: lead.channel ? `${lead.name} · ${lead.channel}` : lead.name,
+          title: alert.title,
+          message: alert.message,
           channelId: "leads",
-          body: JSON.stringify({ leadId: lead.id }),
+          body: JSON.stringify(alert.leadId ? { leadId: alert.leadId } : {}),
         } } }),
         signal: AbortSignal.timeout(10000),
       });

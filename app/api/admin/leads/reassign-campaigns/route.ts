@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { dbConnect } from "@/lib/mongoose";
 import { LeadModel } from "@/lib/models";
+import { queueAlert } from "@/lib/alerts";
 import { getAllUsers, logLeadActivity } from "@/lib/db";
 
 export async function POST(request: NextRequest) {
@@ -79,10 +80,13 @@ export async function POST(request: NextRequest) {
           ownerId: mouparna.id,
           ownerName: mouparna.name,
           fromName: users.find((u) => u.id === lead.ownerId)?.name ?? "Admin",
+          previousStage: lead.stage,
+          newStage: "Initial Contact",
           byName: "Admin (campaign rule)",
           channel: lead.channel,
           details: `Lead transferred to Mouparna Banerjee (Kolkata Campaign Rule)`,
         }).catch(() => null);
+        queueAlert({ id: lead.id, name: lead.name, channel: lead.channel, ownerId: mouparna.id, byName: "Admin (campaign rule)", fromName: users.find((u) => u.id === lead.ownerId)?.name ?? "Admin" });
         kolkataCount++;
       } else if (isDelhi && sheeba && lead.ownerId !== sheeba.id) {
         await LeadModel.updateOne(
@@ -102,10 +106,13 @@ export async function POST(request: NextRequest) {
           ownerId: sheeba.id,
           ownerName: sheeba.name,
           fromName: users.find((u) => u.id === lead.ownerId)?.name ?? "Admin",
+          previousStage: lead.stage,
+          newStage: "Initial Contact",
           byName: "Admin (campaign rule)",
           channel: lead.channel,
           details: `Lead transferred to Sheeba Birla (Delhi NCR Campaign Rule)`,
         }).catch(() => null);
+        queueAlert({ id: lead.id, name: lead.name, channel: lead.channel, ownerId: sheeba.id, byName: "Admin (campaign rule)", fromName: users.find((u) => u.id === lead.ownerId)?.name ?? "Admin" });
         delhiCount++;
       }
     }

@@ -221,3 +221,10 @@ export async function sendPasswordResetEmail(
     console.error("[email] Error sending password reset email:", err);
   }
 }
+
+/** Plain-text mail to a CRM user: new lead, reassignment or reminder. */
+export async function sendAlertEmail(to: string, subject: string, lines: string[]): Promise<void> {
+  const { host, user, pass, port, fromName } = getSmtpConfig();
+  const transporter = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+  await transporter.sendMail({ from: `"${fromName}" <${user}>`, to, subject, text: [...lines, "", "Open the CRM: https://crm.edufinservices.com"].join("\n") });
+}
